@@ -52,9 +52,16 @@
     { key: 'side',    label: 'Side',     icon: '🥗' },
   ];
 
-  /* Per-item options: rice yes/no (+10k) and a choice of side from Add-ons & Extras.
+  /* Per-item options: an optional rice, pasta or spaghetti add-on, and a choice of side from Add-ons & Extras.
      A side is included in the price; wedges and cauliflower mash carry a surcharge. */
-  const RICE_PRICE = 10000;
+  // 'Yes' means rice: orders saved before pasta was added use that value
+  const CARB_OPTIONS = [
+    { value: 'No',        label: 'None',      extra: 0 },
+    { value: 'Yes',       label: 'Rice',      extra: 10000 },
+    { value: 'Pasta',     label: 'Pasta',     extra: 20000 },
+    { value: 'Spaghetti', label: 'Spaghetti', extra: 20000 }
+  ];
+  const carbOf = v => CARB_OPTIONS.find(o => o.value === v) || CARB_OPTIONS[0];
   const SIDE_OPTIONS = [
     { value: 'Coleslaw',         extra: 0 },
     { value: 'Rice',             extra: 0 },
@@ -86,9 +93,9 @@
   const allBurgers = () => ORDER.burgers.concat(burgerComplete() ? [curBurger()] : []);
 
   function recalc(item) {
-    item.price = item.base + (item.rice === 'Yes' ? RICE_PRICE : 0) + sideExtra(item.side);
+    item.price = item.base + carbOf(item.rice).extra + sideExtra(item.side);
     const bits = [];
-    if (item.hasRice) bits.push(`Rice: ${item.rice}`);
+    if (item.hasRice) bits.push(`Add-on: ${carbOf(item.rice).label}${carbOf(item.rice).extra ? ` (+${fmt(carbOf(item.rice).extra)})` : ''}`);
     if (item.hasSide) bits.push(`Side: ${item.side ? item.side + (sideExtra(item.side) ? ` (+${fmt(sideExtra(item.side))})` : '') : 'not chosen'}`);
     item.detail = bits.join(' · ');
   }
@@ -100,8 +107,8 @@
     box.className = 'o-opts';
     box.addEventListener('click', e => e.stopPropagation());
     if (item.hasRice) {
-      box.innerHTML += `<div class="o-opt-row" data-opt="rice"><b>Add rice +${fmt(RICE_PRICE)}?</b>` +
-        `<button type="button" class="o-opt" data-v="Yes">Yes</button><button type="button" class="o-opt active" data-v="No">No</button></div>`;
+      box.innerHTML += `<div class="o-opt-row" data-opt="rice"><b>Add rice or pasta?</b>` +
+        CARB_OPTIONS.map(o => `<button type="button" class="o-opt${o.value === item.rice ? ' active' : ''}" data-v="${o.value}">${o.label}${o.extra ? `<small>+${fmt(o.extra)}</small>` : ''}</button>`).join('') + `</div>`;
     }
     if (item.hasSide) {
       box.innerHTML += `<div class="o-opt-row" data-opt="side"><b>Choose 1 side</b>` +
