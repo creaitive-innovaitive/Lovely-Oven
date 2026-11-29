@@ -302,6 +302,21 @@ body.busy .btn, body.busy .chip, body.busy .seg button { pointer-events: none; o
   .meal .acts { justify-content: stretch; }
   .meal .acts .btn { flex: 1 1 0; min-width: 0; padding-inline: 10px; }
   .meal .acts .tick { align-self: center; }
+  /* segmented buttons don't wrap, so on a phone the last choice ran off the edge */
+  #when { flex-direction: column; }
+  #when button + button { border-left: 0; border-top: 2px solid var(--line); }
+  .checkout > div { width: 100%; }
+  #paymode button, #method button { flex: 1 1 auto; padding: 0 6px; }
+  #paymode { flex-wrap: wrap; }
+  /* seven day tiles across a phone */
+  #view-order .panel, .modal .panel { padding-inline: 12px; }
+  .days { gap: 4px; }
+  .day { border-radius: 10px; }
+  .day .top { padding-inline: 0; }
+  .day .dow, .day .mon { font-size: 10px; letter-spacing: 0; }
+  .day .num { font-size: 20px; }
+  .day .count { font-size: 20px; min-width: 0; }
+  .day .ctl button { padding: 0; }
 }
 @media (max-width: 960px) { .tgrid { grid-template-columns: 1fr; } .dishes { position: static; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
