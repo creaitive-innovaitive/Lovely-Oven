@@ -93,10 +93,11 @@
   const allBurgers = () => ORDER.burgers.concat(burgerComplete() ? [curBurger()] : []);
 
   function recalc(item) {
-    item.price = item.base + carbOf(item.rice).extra + sideExtra(item.side);
+    item.price = item.base + carbOf(item.rice).extra + sideExtra(item.side) + item.sides.reduce((n, v) => n + (SIDE_SURCHARGE[v] || 0), 0);
     const bits = [];
     if (item.hasRice) bits.push(`Add-on: ${carbOf(item.rice).label}${carbOf(item.rice).extra ? ` (+${fmt(carbOf(item.rice).extra)})` : ''}`);
     if (item.hasSide) bits.push(`Side: ${item.side ? item.side + (sideExtra(item.side) ? ` (+${fmt(sideExtra(item.side))})` : '') : 'not chosen'}`);
+    if (item.sidesN) bits.push(`Sides: ${item.sides.filter(Boolean).length === item.sidesN ? item.sides.map(sideText).join(', ') : 'not chosen'}`);
     item.detail = bits.join(' · ');
   }
 
@@ -114,11 +115,17 @@
       box.innerHTML += `<div class="o-opt-row" data-opt="side"><b>Choose 1 side</b>` +
         SIDE_OPTIONS.map(o => `<button type="button" class="o-opt" data-v="${o.value}">${o.value}<small>${o.extra ? '+' + fmt(o.extra) : 'included'}</small></button>`).join('') + `</div>`;
     }
+    // Meals that include several sides (BBQ ribs): one row per side, the same side may be picked twice
+    for (let i = 0; i < item.sidesN; i++) {
+      box.innerHTML += `<div class="o-opt-row" data-opt="sides" data-slot="${i}"><b>Side ${i + 1} of ${item.sidesN}</b>` +
+        MEAL_SIDES.map(v => `<button type="button" class="o-opt" data-v="${v}">${v}<small>${SIDE_SURCHARGE[v] ? '+' + fmt(SIDE_SURCHARGE[v]) : 'included'}</small></button>`).join('') + `</div>`;
+    }
     box.addEventListener('click', e => {
       const b = e.target.closest('.o-opt');
       if (!b) return;
       const kind = b.parentElement.dataset.opt;
-      item[kind] = b.dataset.v;
+      if (kind === 'sides') item.sides[+b.parentElement.dataset.slot] = b.dataset.v;
+      else item[kind] = b.dataset.v;
       b.parentElement.querySelectorAll('.o-opt').forEach(x => x.classList.toggle('active', x === b));
       recalc(item);
       updateBar();
@@ -251,6 +258,7 @@
 
   /* Sides that add to the ₫130,000 chicken meal price */
   const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000 };
+  const MEAL_SIDES = ['Coleslaw', 'Wedges', 'Broccoli', 'Mashed Potato', 'Roasted Veggies', 'Cauliflower Mash'];
   const chickenPrice = () => 130000 + (SIDE_SURCHARGE[ORDER.side] || 0);
   const sideText = v => v && SIDE_SURCHARGE[v] ? `${v} (+₫${SIDE_SURCHARGE[v].toLocaleString()})` : v;
 
@@ -331,13 +339,14 @@
 
     if (!store[key]) {
       store[key] = { label, price, base: price, qty: 0, soup: el.dataset.soup === '1',
-        hasRice: el.dataset.rice === '1', hasSide: el.dataset.side === '1', rice: 'No', side: null };
+        hasRice: el.dataset.rice === '1', hasSide: el.dataset.side === '1', rice: 'No', side: null,
+        sidesN: parseInt(el.dataset.sides || '0', 10), sides: [] };
       recalc(store[key]);
     }
     store[key].qty += 1;
     el.classList.add('order-selected');
     renderQtyCtrl(el, store[key].qty, group, key, store);
-    if (store[key].hasRice || store[key].hasSide) renderOpts(el, store[key]);
+    if (store[key].hasRice || store[key].hasSide || store[key].sidesN) renderOpts(el, store[key]);
     updateBar();
   }
 
@@ -500,6 +509,8 @@
     if (burgerStarted() && !burgerComplete()) return 'Your burger still needs a flavour.';
     const noSide = Object.values(ORDER.setMeals).find(i => i.hasSide && !i.side);
     if (noSide) return `Please choose a side for ${noSide.label}.`;
+    const fewSides = Object.values(ORDER.setMeals).find(i => i.sidesN && i.sides.filter(Boolean).length < i.sidesN);
+    if (fewSides) return `Please choose ${fewSides.sidesN} sides for ${fewSides.label}.`;
     if (!buildItems().length) return 'Your order is empty.';
     return null;
   }
@@ -841,7 +852,7 @@
     [['setmeal', ORDER.setMeals], ['topping', ORDER.toppings], ['extra', ORDER.extras]].forEach(([g, group]) => {
       Object.keys(group).forEach(k => {
         const it = group[k];
-        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: { rice: it.rice || '', side: it.side || '' } });
+        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: it.sidesN ? { rice: '', side: it.sides.join(', '), sides: it.sides.slice() } : { rice: it.rice || '', side: it.side || '' } });
       });
     });
     return items;
