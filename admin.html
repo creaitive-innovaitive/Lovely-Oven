@@ -468,12 +468,16 @@ function codeError(e) {
     ? 'That code did not work. Wait for the next one and try again, and check your phone clock is set automatically.'
     : 'Could not check the code: ' + m;
 }
-/* a session created by an emailed code carries an "otp" entry in its amr claim; the database accepts it in is_admin() */
-function emailVerified(session) {
+/* a session created by an emailed code or link has an extra entry in its amr claim; the database accepts it in is_admin() */
+function amrMethods(session) {
   try {
     var p = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return (p.amr || []).some(function (m) { return m.method === 'otp' || m.method === 'magiclink'; });
-  } catch (e) { return false; }
+    return (p.amr || []).map(function (m) { return m.method; });
+  } catch (e) { return []; }
+}
+function emailVerified(session) {
+  // anything that is not a password, refresh, recovery or authenticator entry came from an email code or link
+  return amrMethods(session).some(function (m) { return !/^(password|token_refresh|recovery|anonymous|totp|oauth|sso\/saml|mfa\/.*|webauthn)$/.test(m); });
 }
 var gating = false;
 function gate(session) {
@@ -510,7 +514,7 @@ function askCode(session) {
   SB.auth.mfa.listFactors().then(function (r) {
     var f = r.data && r.data.totp && r.data.totp[0];
     if (!f) { startEnrol(session); return; }
-    showForm('mfaform'); $('mfacode').value = ''; $('mfacode').maxLength = 6; $('mfamsg').textContent = APPMSG; $('mfaalt').hidden = false;
+    showForm('mfaform'); $('mfacode').value = ''; $('mfacode').maxLength = 6; $('mfamsg').textContent = APPMSG + ' [' + amrMethods(session).join(', ') + ']'; $('mfaalt').hidden = false;
     $('mfaalt').onclick = function () { askEmailCode(session); };
     $('mfaform').onsubmit = function (ev) {
       ev.preventDefault(); $('mfamsg').textContent = 'Checking…';

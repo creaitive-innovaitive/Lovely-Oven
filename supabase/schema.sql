@@ -142,6 +142,6 @@ create index if not exists web_orders_created_idx on web_orders (created_at);
 create or replace function is_admin() returns boolean language sql stable security definer set search_path = public as $$
   select (coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
           -- or the session was created by an emailed code (admin page "Email me a code instead")
-          or exists (select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) a where a ->> 'method' in ('otp', 'magiclink')))
+          or exists (select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) a where a ->> 'method' !~ '^(password|token_refresh|recovery|anonymous|totp|oauth|sso/saml|mfa/.*|webauthn)$'))
      and exists (select 1 from admins where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
 $$;
