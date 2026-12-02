@@ -2050,7 +2050,7 @@ body.lo-open .cookie-banner { display: none; }
 .pg2-stack .special-title { font-size:12.5pt; }
 .pg2-step span { font-size:8.3pt; }
 .pg2-photos figure { height:34mm; }
-.pg2 .price-sub-row { font-size:8.3pt; padding:0.7mm 0; }
+.pg2 .price-sub-row { font-size:8.3pt; padding:0.45mm 0; }
 .pg2 .price-sub-row .price-amount { font-size:8.3pt; }
 .pg2 .price-desc { font-size:6.8pt; }
 .pg2-stack { gap:2.5mm; }
