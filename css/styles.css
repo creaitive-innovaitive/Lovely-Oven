@@ -894,6 +894,19 @@ footer {
   font-size: 0.75rem;
   color: rgba(120,96,64,0.7);
 }
+.staff-login {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1.4rem;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s;
+}
+.staff-login:hover { background: var(--gold); color: var(--ink); }
 .footer-legal {
   display: flex;
   gap: 1.5rem;
