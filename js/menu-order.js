@@ -258,7 +258,8 @@
 
   /* Sides that add to the ₫130,000 chicken meal price */
   const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000 };
-  const MEAL_SIDES = ['Coleslaw', 'Wedges', 'Broccoli', 'Mashed Potato', 'Roasted Veggies', 'Cauliflower Mash'];
+  // BBQ ribs: the chicken-meal sides, plus the turmeric rice at no extra cost
+  const MEAL_SIDES = ['Coleslaw', 'Wedges', 'Broccoli', 'Mashed Potato', 'Roasted Veggies', 'Turmeric Basmati', 'Cauliflower Mash'];
   const chickenPrice = () => 130000 + (SIDE_SURCHARGE[ORDER.side] || 0);
   const sideText = v => v && SIDE_SURCHARGE[v] ? `${v} (+₫${SIDE_SURCHARGE[v].toLocaleString()})` : v;
 

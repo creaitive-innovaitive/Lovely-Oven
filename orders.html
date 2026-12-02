@@ -1267,7 +1267,7 @@ function sidesChips(l, n) {
   var o = [];
   for (var i = 0; i < n; i++) (function (slot) {
     o.push(h('div', { class: 'chips' }, h('span', { class: 'sub', text: 'Side ' + (slot + 1) + ':' }),
-      MENU.chicken.side.map(function (v) {
+      MENU.chicken.side.slice(0, -1).concat(['Turmeric Basmati'], MENU.chicken.side.slice(-1)).map(function (v) {
         var sur = mealSideSur_(v);
         return h('button', { type: 'button', class: 'chip', 'aria-pressed': (l.opts.sides || [])[slot] === v ? 'true' : 'false', text: v + (sur ? ' +' + fmt(sur) : ''), onclick: function () {
           var a = (l.opts.sides || []).slice(0, n); while (a.length < n) a.push('');
