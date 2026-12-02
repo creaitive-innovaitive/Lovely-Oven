@@ -208,18 +208,13 @@ document.querySelectorAll('.card, .phil-card').forEach(el => animObserver.observ
   } catch (e) { /* ignore */ }
 })();
 
-/* ── Merry Peri burger pop-up: once per visitor every 3 days, until the offer ends on 31 December ── */
+/* ── Christmas BBQ ribs pop-up: once per visitor every 3 days, until the offer ends on 31 December ── */
 (function () {
   const el = document.getElementById('promo');
   if (!el) return;
   if (new Date() > new Date(2026, 11, 31, 23, 59, 59)) return;
-  const KEY = 'promoSeen', GAP = 3 * 864e5;
+  const KEY = 'promoSeenRibs', GAP = 3 * 864e5;
   try { const t = +localStorage.getItem(KEY); if (t && Date.now() - t < GAP) return; } catch (e) { /* private mode: show it */ }
-
-  // The strip under the artwork follows the launch date (18 November 2026)
-  const strip = el.querySelector('.xm-launch');
-  const now = new Date(), day = new Date(now.getFullYear(), now.getMonth(), now.getDate()), launch = new Date(2026, 10, 18);
-  if (strip && day >= launch) strip.innerHTML = day.getTime() === launch.getTime() ? 'Official launch <strong>today</strong>' : '<strong>Now on the menu</strong>';
 
   const closeBtn = el.querySelector('[data-promo-close]'), cta = el.querySelector('.xm-cta');
   let opener = null;
