@@ -490,6 +490,7 @@ function gate(session) {
     else startEnrol(session);
   });
 }
+var ENROLMSG = $('enrolmsg').textContent;
 var APPMSG = 'Open your authenticator app and enter the 6-digit code for Lovely Oven Admin.';
 /* alternative second step: Supabase emails a 6-digit code to the signed-in address */
 function askEmailCode(session) {
@@ -497,7 +498,7 @@ function askEmailCode(session) {
   showForm('mfaform'); $('mfacode').value = ''; $('mfacode').maxLength = 8;
   $('mfamsg').textContent = 'Sending a code to ' + email + '…';
   $('mfaalt').hidden = true;
-  SB.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false } }).then(function (r) {
+  SB.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + '/admin' } }).then(function (r) {
     $('mfamsg').textContent = r.error
       ? 'Could not send the email: ' + r.error.message + ' (codes can be requested about once a minute).'
       : 'We emailed a code to ' + email + '. Enter it here. It can take a minute to arrive; check spam.';
@@ -535,7 +536,7 @@ function startEnrol(session) {
   }).then(function (r) {
     if (r.error || !r.data) { showLogin('Could not start setup: ' + ((r.error && r.error.message) || 'unknown error')); return; }
     var id = r.data.id;
-    $('enrolqr').src = r.data.totp.qr_code; $('enrolsecret').textContent = r.data.totp.secret;
+    $('enrolmsg').textContent = ENROLMSG + ' [' + amrMethods(session).join(', ') + ']'; $('enrolqr').src = r.data.totp.qr_code; $('enrolsecret').textContent = r.data.totp.secret;
     showForm('enrolform'); $('enrolcode').value = '';
     $('enrolalt').onclick = function () { SB.auth.mfa.unenroll({ factorId: id }); askEmailCode(session); };
     $('enrolform').onsubmit = function (ev) {
