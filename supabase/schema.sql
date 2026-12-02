@@ -140,6 +140,8 @@ create index if not exists web_orders_created_idx on web_orders (created_at);
 --   delete from auth.mfa_factors where user_id = (select id from auth.users where lower(email) = lower('your admin email'));
 -- then sign in again and set up a new one.
 create or replace function is_admin() returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+  select (coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+          -- or the session was created by an emailed code (admin page "Email me a code instead")
+          or exists (select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) a where a ->> 'method' in ('otp', 'magiclink')))
      and exists (select 1 from admins where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
 $$;

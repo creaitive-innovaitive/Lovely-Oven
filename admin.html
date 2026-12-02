@@ -100,6 +100,7 @@ a.btn { display: inline-grid; place-items: center; text-decoration: none; color:
   <form id="mfaform" hidden><h1>Enter your code</h1><p class="sub" id="mfamsg">Open your authenticator app and enter the 6-digit code for Lovely Oven Admin.</p>
     <input type="text" id="mfacode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="123456" aria-label="6-digit code" required>
     <button class="btn primary" type="submit">Verify</button>
+    <button class="btn small" type="button" id="mfaalt">Email me a code instead</button>
     <button class="btn small" type="button" id="mfaout">Sign out</button></form>
   <form id="enrolform" hidden><h1>Set up your authenticator</h1>
     <p class="sub" id="enrolmsg">Scan this code with an authenticator app (Google Authenticator, 1Password, Authy), then enter the 6-digit code it shows.</p>
@@ -107,6 +108,7 @@ a.btn { display: inline-grid; place-items: center; text-decoration: none; color:
     <p class="sub">Cannot scan? Type this key into your app and keep a copy somewhere safe: <code id="enrolsecret" style="word-break:break-all;user-select:all"></code></p>
     <input type="text" id="enrolcode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="123456" aria-label="6-digit code" required>
     <button class="btn primary" type="submit">Turn on</button>
+    <button class="btn small" type="button" id="enrolalt">Email me a code instead</button>
     <button class="btn small" type="button" id="enrolout">Sign out</button></form>
 </div>
 
@@ -466,22 +468,50 @@ function codeError(e) {
     ? 'That code did not work. Wait for the next one and try again, and check your phone clock is set automatically.'
     : 'Could not check the code: ' + m;
 }
+/* a session created by an emailed code carries an "otp" entry in its amr claim; the database accepts it in is_admin() */
+function emailVerified(session) {
+  try {
+    var p = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return (p.amr || []).some(function (m) { return m.method === 'otp' || m.method === 'magiclink'; });
+  } catch (e) { return false; }
+}
 var gating = false;
 function gate(session) {
   if (gating) return; gating = true; setTimeout(function () { gating = false; }, 4000);
   SB.auth.mfa.getAuthenticatorAssuranceLevel().then(function (r) {
     var a = r.data;
     if (r.error || !a) { showLogin('Could not check your sign-in. Please try again.'); return; }
-    if (a.currentLevel === 'aal2') enter(session);
+    if (a.currentLevel === 'aal2' || emailVerified(session)) enter(session);
     else if (a.nextLevel === 'aal2') askCode(session);
     else startEnrol(session);
   });
+}
+var APPMSG = 'Open your authenticator app and enter the 6-digit code for Lovely Oven Admin.';
+/* alternative second step: Supabase emails a 6-digit code to the signed-in address */
+function askEmailCode(session) {
+  var email = session.user.email;
+  showForm('mfaform'); $('mfacode').value = ''; $('mfacode').maxLength = 8;
+  $('mfamsg').textContent = 'Sending a code to ' + email + '…';
+  $('mfaalt').hidden = true;
+  SB.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false } }).then(function (r) {
+    $('mfamsg').textContent = r.error
+      ? 'Could not send the email: ' + r.error.message + ' (codes can be requested about once a minute).'
+      : 'We emailed a code to ' + email + '. Enter it here. It can take a minute to arrive; check spam.';
+  });
+  $('mfaform').onsubmit = function (ev) {
+    ev.preventDefault(); $('mfamsg').textContent = 'Checking…';
+    SB.auth.verifyOtp({ email: email, token: $('mfacode').value.trim(), type: 'email' }).then(function (v) {
+      if (v.error || !v.data || !v.data.session) { $('mfamsg').textContent = 'That code did not work or has expired. Go back and request a new one.'; $('mfacode').value = ''; $('mfacode').focus(); }
+      else enter(v.data.session);
+    });
+  };
 }
 function askCode(session) {
   SB.auth.mfa.listFactors().then(function (r) {
     var f = r.data && r.data.totp && r.data.totp[0];
     if (!f) { startEnrol(session); return; }
-    showForm('mfaform'); $('mfacode').value = '';
+    showForm('mfaform'); $('mfacode').value = ''; $('mfacode').maxLength = 6; $('mfamsg').textContent = APPMSG; $('mfaalt').hidden = false;
+    $('mfaalt').onclick = function () { askEmailCode(session); };
     $('mfaform').onsubmit = function (ev) {
       ev.preventDefault(); $('mfamsg').textContent = 'Checking…';
       SB.auth.mfa.challengeAndVerify({ factorId: f.id, code: $('mfacode').value.trim() }).then(function (v) {
@@ -503,6 +533,7 @@ function startEnrol(session) {
     var id = r.data.id;
     $('enrolqr').src = r.data.totp.qr_code; $('enrolsecret').textContent = r.data.totp.secret;
     showForm('enrolform'); $('enrolcode').value = '';
+    $('enrolalt').onclick = function () { SB.auth.mfa.unenroll({ factorId: id }); askEmailCode(session); };
     $('enrolform').onsubmit = function (ev) {
       ev.preventDefault(); $('enrolmsg').textContent = 'Checking…';
       SB.auth.mfa.challengeAndVerify({ factorId: id, code: $('enrolcode').value.trim() }).then(function (v) {
