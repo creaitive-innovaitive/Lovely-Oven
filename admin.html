@@ -189,9 +189,12 @@ function load() {
 }
 
 /* ---------- period ---------- */
-var PERIODS = [['month', 'This month'], ['lastmonth', 'Last month'], ['quarter', 'This quarter'], ['year', 'This year'], ['lastyear', 'Last year'], ['all', 'All time'], ['custom', 'Custom']];
+var PERIODS = [['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['quarter', 'This quarter'], ['year', 'This year'], ['lastyear', 'Last year'], ['all', 'All time'], ['custom', 'Custom']];
 function range() {
   var v = $('period').value, d = new Date(), y = d.getFullYear(), m = d.getMonth(), q = Math.floor(m / 3) * 3, last = function (yy, mm) { return iso(new Date(yy, mm + 1, 0)); };
+  if (v === 'today') return [iso(d), iso(d)];
+  // weeks run Monday to Sunday
+  if (v === 'week') { var mon = d.getDate() - (d.getDay() + 6) % 7; return [iso(new Date(y, m, mon)), iso(new Date(y, m, mon + 6))]; }
   if (v === 'month') return [iso(new Date(y, m, 1)), last(y, m)];
   if (v === 'lastmonth') return [iso(new Date(y, m - 1, 1)), last(y, m - 1)];
   if (v === 'quarter') return [iso(new Date(y, q, 1)), last(y, q + 2)];
