@@ -1009,10 +1009,25 @@
   }
 
   /* ── Kick off ────────────────────────────────────────── */
+  // Christmas break: the menu stays browsable but nothing can be ordered until this time
+  const REOPENS = Date.parse('2027-01-04T00:00:00+07:00');
+
+  function showClosed() {
+    const page = document.querySelector('.order-page'), wrap = page && page.querySelector('.o-wrap');
+    if (!wrap) return;
+    page.classList.add('o-closed');
+    wrap.insertAdjacentHTML('afterbegin', `<div class="o-closed-note" role="status">
+      <h2>We're closed for Christmas</h2>
+      <p>Online ordering is switched off from <strong>13 December 2026</strong>. We're back on <strong>Monday 4 January 2027</strong>, and you can order again from then.</p>
+      <p>Merry Christmas and a Happy New Year!</p>
+    </div>`);
+  }
+
+  const start = Date.now() < REOPENS ? showClosed : init;
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', start);
   } else {
-    init();
+    start();
   }
 
 })();

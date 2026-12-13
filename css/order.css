@@ -104,3 +104,9 @@
 .o-added-row { display: grid; grid-template-columns: 1fr auto auto; gap: 0.75rem; align-items: center; padding: 0.35rem 0; border-top: 1px dashed rgba(28,40,32,0.15); }
 .o-added-row button { font: inherit; font-size: 0.8rem; background: none; border: 0; color: #a33; text-decoration: underline; cursor: pointer; }
 .lo-sum-remove { background: none; border: 0; color: #a33; font-size: 1rem; cursor: pointer; padding: 0 0 0 0.5rem; }
+
+/* ── Closed for Christmas: added by menu-order.js ── */
+.o-closed-note { background: #fff; border: 2px solid var(--accent); border-radius: 12px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; text-align: center; color: var(--ink); line-height: 1.6; }
+.o-closed-note h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.9rem; color: #9a1428; margin-bottom: 0.3rem; }
+.o-closed .o-chip, .o-closed .o-item { pointer-events: none; opacity: 0.55; box-shadow: none; }
+.o-closed .o-note, .o-closed .o-topping-note { display: none; }
