@@ -208,37 +208,44 @@ document.querySelectorAll('.card, .phil-card').forEach(el => animObserver.observ
   } catch (e) { /* ignore */ }
 })();
 
-/* ── Christmas BBQ ribs pop-up: once per visitor every 3 days, until the offer ends on 31 December ── */
+/* ── Christmas closure pop-up: once per visit on any public page, until we reopen on 4 January (Vietnam time) ── */
 (function () {
-  const el = document.getElementById('promo');
-  if (!el) return;
-  if (new Date() > new Date(2026, 11, 31, 23, 59, 59)) return;
-  const KEY = 'promoSeenRibs', GAP = 3 * 864e5;
-  try { const t = +localStorage.getItem(KEY); if (t && Date.now() - t < GAP) return; } catch (e) { /* private mode: show it */ }
+  if (Date.now() >= Date.parse('2027-01-04T00:00:00+07:00')) return;
+  const KEY = 'closureSeen';
+  try { if (sessionStorage.getItem(KEY)) return; } catch (e) { /* private mode: show it */ }
 
-  const closeBtn = el.querySelector('[data-promo-close]'), cta = el.querySelector('.xm-cta');
+  const el = document.createElement('div');
+  el.className = 'promo';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Christmas closing dates');
+  el.innerHTML = '<div class="promo-card">' +
+    '<img src="/img/promo/christmas-closure.webp" width="1080" height="1080" alt="Lovely Oven will be closed from 13th December 2026 and will be back on 4th January 2027. Wishing all our customers a Merry Christmas and a Happy New Year!">' +
+    '<button class="promo-close" type="button" aria-label="Close">&times;</button></div>';
+
+  const closeBtn = el.querySelector('.promo-close');
   let opener = null;
   const onKey = e => {
     if (e.key === 'Escape') close();
-    if (e.key === 'Tab') {   // keep focus inside the pop-up while it is open
-      const first = closeBtn, last = cta;
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
+    if (e.key === 'Tab') { e.preventDefault(); closeBtn.focus(); }   // the close button is the only control
   };
   const close = () => {
     el.classList.remove('show');
-    setTimeout(() => { el.classList.remove('open'); }, 400);
+    setTimeout(() => el.remove(), 400);
     document.removeEventListener('keydown', onKey);
     if (opener && opener.focus) opener.focus();
   };
-  setTimeout(() => {
+  el.addEventListener('click', e => { if (e.target === el || e.target === closeBtn) close(); });
+
+  // wait for the picture so visitors never see an empty frame
+  el.querySelector('img').addEventListener('load', () => {
     opener = document.activeElement;
     el.classList.add('open');
-    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+    void el.offsetWidth;   // reflow so the fade runs; rAF can stall in background tabs
+    el.classList.add('show');
     document.addEventListener('keydown', onKey);
-    if (closeBtn) closeBtn.focus();
-    try { localStorage.setItem(KEY, String(Date.now())); } catch (e) { /* ignore */ }
-  }, 700);
-  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-promo-close]')) close(); });
+    closeBtn.focus();
+    try { sessionStorage.setItem(KEY, '1'); } catch (e) { /* ignore */ }
+  });
+  document.body.appendChild(el);
 })();
