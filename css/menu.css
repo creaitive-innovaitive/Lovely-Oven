@@ -2062,3 +2062,58 @@ body.lo-open .cookie-banner { display: none; }
 .pg2-cols { align-items:stretch; }
 .pg2-photos { flex:1; grid-template-rows:1fr; min-height:30mm; }
 .pg2-photos figure { height:auto; min-height:0; }
+
+/* ── Phones: reflow the sheets. Shrinking A4 to fit made the text tiny, and
+   browsers that enlarge small text then cut off the bottom of the fixed page ── */
+@media screen and (max-width: 768px) {
+  .print-pages { zoom: 1; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .print-pages .page { width: auto; max-width: 560px; height: auto; margin: 0 auto 1rem; }
+
+  .pp1-hero { position: relative; height: 420px; }
+  .pp1-logo { top: 14px; right: 14px; width: 68px; height: 68px; border-width: 3px; }
+  .pp1-title { left: 20px; right: 20px; top: 30px; }
+  .pp1-kicker { font-size: 11px; letter-spacing: 0.08em; margin-bottom: 14px; }
+  .pp1-brand { font-size: 60px; }
+  .pp1-rule { width: 80px; height: 3px; margin: 18px 0 12px; }
+  .pp1-tag { font-size: 18px; max-width: 220px; }
+  .pp1-strip { position: relative; left: auto; right: auto; top: auto; margin: -44px 12px 0; gap: 8px; }
+  .pp1-strip figure { height: 120px; border-width: 4px; }
+  .pp1-strip figcaption { font-size: 10px; letter-spacing: 0.06em; padding: 18px 4px 6px; }
+  .pp1-bottom { position: static; height: auto; padding: 22px 18px; }
+  .pp1-contact { position: static; text-align: center; }
+  .pp1-label { font-size: 11px; letter-spacing: 0.14em; }
+  .pp1-phone { font-size: 24px; }
+  .pp1-handles { font-size: 14px; margin-top: 12px; gap: 4px; }
+  .pp1-qr { position: static; width: auto; margin-top: 18px; }
+  .pp1-qr img { width: 160px; height: 160px; margin: 0 auto; }
+  .pp1-qr span { font-size: 11px; }
+  .pp1-note { position: static; flex-direction: column; gap: 8px; margin-top: 18px; padding-top: 14px; font-size: 13px; text-align: center; }
+
+  .pg2-head { padding: 14px 16px; gap: 12px; }
+  .pg2-brand { font-size: 24px; }
+  .pg2-head-contact { font-size: 11px; }
+  .pg2-head-contact strong { font-size: 15px; }
+  .pg2-build { margin: 12px 10px 0; padding: 14px 12px; border-radius: 10px; }
+  .pg2-build-title { flex-wrap: wrap; gap: 8px; font-size: 18px; }
+  .pg2-badge { margin-left: 0; font-size: 13px; padding: 4px 12px; }
+  .pg2-build-sub { font-size: 13px; margin: 6px 0 10px; }
+  .pg2-steps { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pg2-step { border-radius: 8px; padding: 8px 10px; }
+  .pg2-step b { font-size: 11px; margin-bottom: 4px; }
+  .pg2-step span { font-size: 14px; }
+  .pg2-cols { grid-template-columns: 1fr; gap: 10px; margin: 10px 10px 0; padding-bottom: 10px; }
+  .pg2-stack { gap: 10px; }
+  .pg2-stack .special-card .special-body { padding: 14px 12px; }
+  .pg2-stack .special-title { font-size: 19px; margin-bottom: 8px; }
+  .special-title .special-sub { font-size: 12px; }
+  .pg2 .price-sub-row,
+  .pg2 .price-sub-row .price-amount { font-size: 15px; }
+  .pg2 .price-sub-row { padding: 5px 0; }
+  .pg2 .price-desc { font-size: 12.5px; }
+  .pg2-photos { gap: 8px; }
+  .pg2-photos figure { height: 140px; border-radius: 8px; }
+  .pg2-photos figcaption { font-size: 11px; padding: 14px 6px 6px; }
+  .pg2-foot { position: static; flex-direction: column; gap: 6px; padding: 14px 16px; font-size: 13px; text-align: center; }
+  .pop-pill { font-size: 10px; margin-left: 6px; padding: 1px 7px; }
+  .pg2-step .pop-pill { margin: 2px 0 4px; }
+}
