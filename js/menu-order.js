@@ -666,23 +666,30 @@
     });
   }
 
-  function showSent(how, d, retry) {
+  function showSent(how, d, send) {
     const total = buildItems().reduce((n, i) => n + i.price * i.qty, 0);
     const box = $id('loConfirm');
     if (!box) return;
-    $id('loConfirmTitle').textContent = 'Send it, then pay';
-    $id('loConfirmText').textContent = (how === 'whatsapp'
-      ? 'WhatsApp has opened with your order typed in. Press Send there'
-      : 'Your order is copied. Paste it into the Zalo chat and press Send')
-      + ', then pay below and send a screenshot in the same chat. Your order is confirmed once we receive payment.';
+    const wa = how === 'whatsapp';
+    $id('loConfirmTitle').textContent = 'Two steps to finish';
+    $id('loConfirmText').textContent = (wa
+      ? 'First send your order: tap the button below and press Send in WhatsApp.'
+      : 'First send your order: tap the button below, then paste it into the Zalo chat and press Send.')
+      + ' Then come back here to pay, and send a screenshot in the same chat. Your order is confirmed once we receive payment.';
     fillCard($id('loConfirmCard'), [['Delivery', `${prettyDate(d.date)}, 11am to 2pm`], ['To', d.address], ['Total', fmt(total)]]);
     showPayment(total, payRef(d));
-    const again = $id('loConfirmAgain');
-    again.textContent = how === 'whatsapp' ? 'Open WhatsApp again' : 'Open Zalo again';
-    again.onclick = retry;
-    document.querySelector('#loModal .lo-modal').classList.add('lo-sent');
+    const btn = $id('loConfirmAgain'), done = $id('loConfirmDone');
+    btn.textContent = wa ? '1. Send order on WhatsApp' : '1. Copy order and open Zalo';
+    done.hidden = true;   // nothing to clear until the order has gone
+    btn.onclick = () => {
+      send();
+      btn.textContent = wa ? 'Open WhatsApp again' : 'Copy and open Zalo again';
+      done.hidden = false;
+    };
+    const card = document.querySelector('#loModal .lo-modal');
+    card.classList.add('lo-sent');
     box.hidden = false;
-    $id('loModal').scrollTop = 0;
+    card.scrollTop = $id('loModal').scrollTop = 0;
   }
 
   function buildSummary() {
@@ -999,33 +1006,26 @@
   }
 
   /* ── Send actions ────────────────────────────────────── */
-  window.loSendWhatsApp = function () {
+  /* The payment screen comes first and the chat opens from a button on it:
+     opening the chat straight away covered the QR on phones, so nobody saw it */
+  function review(how) {
     const d = prepareSend();
     if (!d) return;
     const msg = buildMessage(d);
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
-    postToDashboard(msg, d);
-    track('whatsapp');
-    window.open(url, '_blank');
-    showSent('whatsapp', d, () => window.open(url, '_blank'));
-  };
-
-  window.loSendZalo = function () {
-    const d = prepareSend();
-    if (!d) return;
-    const msg = buildMessage(d);
-    postToDashboard(msg, d);
-    track('zalo');
-    const open = () => window.open(`https://zalo.me/${ZALO_NUMBER}`, '_blank');
-    const again = () => { navigator.clipboard.writeText(msg).catch(() => {}); open(); };
-
-    navigator.clipboard.writeText(msg).catch(() => {
-      window.prompt('Copy this message and paste it into Zalo:', msg);
-    }).finally(() => {
-      showSent('zalo', d, again);
-      setTimeout(open, 400);
+    let recorded = false;
+    showSent(how, d, () => {
+      if (!recorded) { recorded = true; postToDashboard(msg, d); track(how); }   // only orders they go on to send
+      if (how === 'zalo') {
+        navigator.clipboard.writeText(msg).catch(() => window.prompt('Copy this message and paste it into Zalo:', msg));
+        window.open(`https://zalo.me/${ZALO_NUMBER}`, '_blank');
+      } else {
+        window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, '_blank');
+      }
     });
-  };
+  }
+
+  window.loSendWhatsApp = () => review('whatsapp');
+  window.loSendZalo = () => review('zalo');
 
   /* ── Inject HTML ─────────────────────────────────────── */
   function injectUI() {
@@ -1075,26 +1075,24 @@
 
     <div class="lo-modal-actions">
       <button class="lo-send-btn lo-whatsapp-btn" onclick="loSendWhatsApp()">
-        <span class="lo-send-icon">💬</span> Send via WhatsApp
+        <span class="lo-send-icon">💬</span> Continue with WhatsApp
       </button>
       <button class="lo-send-btn lo-zalo-btn" id="loZaloBtn" onclick="loSendZalo()">
-        <span class="lo-send-icon">📱</span> Send via Zalo
+        <span class="lo-send-icon">📱</span> Continue with Zalo
       </button>
     </div>
 
     <p class="lo-modal-hint">
-      <strong>Your order is confirmed once we receive payment.</strong> A payment QR appears after you send.<br>
-      WhatsApp opens with your order pre-typed. Zalo copies it to your clipboard — just paste when the chat opens.
+      <strong>Your order is confirmed once we receive payment.</strong> Next you'll see your payment QR and a button to send the order.
     </p>
 
     <div class="lo-confirm" id="loConfirm" hidden>
-      <div class="lo-confirm-tick" aria-hidden="true">✓</div>
       <h3 class="lo-modal-title" id="loConfirmTitle"></h3>
       <p id="loConfirmText"></p>
       <div class="lo-confirm-card" id="loConfirmCard"></div>
       <button type="button" class="lo-send-btn lo-again" id="loConfirmAgain"></button>
       <div class="lo-pay">
-        <h4>Pay by QR</h4>
+        <h4>2. Pay by QR</h4>
         <p class="lo-pay-clock" id="loPayClock"></p>
         <button type="button" class="lo-send-btn lo-again" id="loPayRenew" hidden>Show a new QR code</button>
         <img id="loPayImg" alt="Payment QR code" hidden>
@@ -1102,7 +1100,7 @@
         <p id="loPayHint" aria-live="polite"></p>
         <div class="lo-confirm-card" id="loPayCard"></div>
       </div>
-      <button type="button" class="lo-confirm-done" onclick="loFinish()">Done, clear my order</button>
+      <button type="button" class="lo-confirm-done" id="loConfirmDone" onclick="loFinish()">Done, clear my order</button>
     </div>
 
   </div>
