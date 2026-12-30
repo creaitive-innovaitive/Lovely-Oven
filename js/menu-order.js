@@ -258,8 +258,8 @@
 
   /* Carbs and sides that add to the ₫130,000 chicken meal price */
   const CARB_SURCHARGE = { 'Turmeric Basmati': 10000 };
-  const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000 };
-  // BBQ ribs: the chicken-meal sides, plus the turmeric rice at no extra cost
+  const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000, 'Turmeric Basmati': 10000 };
+  // BBQ ribs: the chicken-meal sides, plus the turmeric rice
   const MEAL_SIDES = ['Coleslaw', 'Wedges', 'Broccoli', 'Mashed Potato', 'Roasted Veggies', 'Turmeric Basmati', 'Cauliflower Mash'];
   const withExtra = (v, table) => v && table[v] ? `${v} (+₫${table[v].toLocaleString()})` : v;
   const carbText = v => withExtra(v, CARB_SURCHARGE);
