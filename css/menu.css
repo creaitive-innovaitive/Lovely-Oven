@@ -1550,7 +1550,9 @@ body.lo-open .cookie-banner { display: none; }
 .lo-pay { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1.5px solid rgba(0,0,0,0.08); }
 .lo-pay h4 { margin: 0; font-size: 1.05rem; color: var(--charcoal); }
 .lo-pay img { display: block; width: min(260px, 100%); margin: 0.75rem auto 0; border-radius: 12px; background: #fff; }
-.lo-pay img[hidden], .lo-pay-save[hidden] { display: none; }
+.lo-pay img[hidden], .lo-pay-save[hidden], .lo-pay button[hidden] { display: none; }
+.lo-confirm p.lo-pay-clock { font-weight: 600; }
+.lo-pay-clock:empty { display: none; }
 .lo-pay-save { display: inline-block; margin-top: 0.5rem; padding: 0.4rem 0.8rem; font-weight: 600; color: var(--green); }
 .lo-confirm-done {
   display: block; width: 100%; margin-top: 0.6rem; padding: 0.75rem;

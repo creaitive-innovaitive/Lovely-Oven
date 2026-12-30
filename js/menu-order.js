@@ -618,15 +618,44 @@
     });
   }
 
+  /* The countdown only takes the code off this screen: a bank transfer QR cannot expire, so a saved copy still pays */
+  const QR_MINUTES = 10;
+  let qrTimer = null;
+
+  function startQrClock(amount, ref) {
+    const ends = Date.now() + QR_MINUTES * 60000;   // wall clock, so time spent in the banking app counts
+    const tick = () => {
+      const left = Math.ceil((ends - Date.now()) / 1000);
+      if (left > 0) {
+        $id('loPayClock').textContent = `This QR code only lasts for ${QR_MINUTES} minutes: ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left.`;
+        return;
+      }
+      clearInterval(qrTimer);
+      const img = $id('loPayImg'), save = $id('loPaySave'), renew = $id('loPayRenew');
+      img.hidden = save.hidden = true;
+      img.removeAttribute('src'); save.removeAttribute('href');
+      $id('loPayClock').textContent = '';
+      $id('loPayHint').textContent = 'This QR code has expired.';
+      renew.hidden = false;
+      renew.onclick = () => showPayment(amount, ref);
+    };
+    qrTimer = setInterval(tick, 1000);
+    tick();
+  }
+
   function showPayment(amount, ref) {
     const img = $id('loPayImg'), save = $id('loPaySave'), hint = $id('loPayHint');
     fillCard($id('loPayCard'), [['Amount', fmt(amount)], ['Reference', ref], [BANK_NAME, BANK_ACCOUNT], ['Name', BANK_HOLDER]]);
+    clearInterval(qrTimer);
     img.hidden = save.hidden = true;
+    $id('loPayRenew').hidden = true;
+    $id('loPayClock').textContent = '';
     hint.textContent = 'Loading your QR code…';
     loadQrLib().then(() => {
       img.src = save.href = drawQr(payPayload(amount, ref));
       img.hidden = save.hidden = false;
       hint.textContent = 'Paying on this phone? Save the QR, then open it from your photos in your banking app.';
+      startQrClock(amount, ref);
     }).catch(() => {
       img.src = 'img/payment/payment-qr.jpg';   // plain bank code: still works, nothing pre-filled
       img.hidden = false;
@@ -1063,6 +1092,8 @@
       <button type="button" class="lo-send-btn lo-again" id="loConfirmAgain"></button>
       <div class="lo-pay">
         <h4>Pay by QR</h4>
+        <p class="lo-pay-clock" id="loPayClock"></p>
+        <button type="button" class="lo-send-btn lo-again" id="loPayRenew" hidden>Show a new QR code</button>
         <img id="loPayImg" alt="Payment QR code" hidden>
         <a id="loPaySave" class="lo-pay-save" download="lovely-oven-payment.png" hidden>Save QR image</a>
         <p id="loPayHint" aria-live="polite"></p>
