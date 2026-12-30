@@ -1261,6 +1261,7 @@ a.morder-link:hover .morder-icon { opacity: 0.9; }
   max-width: 560px;
   max-height: 92vh;
   overflow-y: auto;
+  overflow-x: hidden;
   border-radius: 20px 20px 0 0;
   padding: 2rem 1.75rem 2.5rem;
   position: relative;
@@ -1449,6 +1450,11 @@ a.morder-link:hover .morder-icon { opacity: 0.9; }
   resize: vertical;
   transition: border-color 0.2s;
 }
+/* iOS gives date fields their own width, which can push past the other fields */
+input.lo-input[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 2.9rem; }
+.lo-input::-webkit-date-and-time-value { text-align: left; }
+/* iOS zooms the page into any field with text under 16px and leaves it off centre */
+@media (max-width: 599px) { .lo-input, .lo-textarea { font-size: 16px; } }
 .lo-input:focus,
 .lo-textarea:focus {
   border-color: var(--green);
@@ -1462,6 +1468,7 @@ a.morder-link:hover .morder-icon { opacity: 0.9; }
   gap: 0.75rem;
   margin-top: 1.25rem;
 }
+@media (max-width: 479px) { .lo-modal-actions { grid-template-columns: 1fr; } }
 .lo-send-btn {
   display: flex;
   align-items: center;

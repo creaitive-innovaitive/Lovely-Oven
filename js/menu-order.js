@@ -1126,7 +1126,7 @@
       const saved = JSON.parse(localStorage.getItem(SAVED_KEY) || 'null');
       if (saved) { $id('loName').value = saved.name || ''; $id('loPhone').value = saved.phone || ''; $id('loAddress').value = saved.address || ''; }
     } catch (e) { /* private mode */ }
-    document.querySelectorAll('#loModal .lo-input, #loModal .lo-textarea').forEach(el => el.addEventListener('input', () => el.classList.remove('lo-invalid')));
+    document.querySelectorAll('#loModal .lo-input, #loModal .lo-textarea').forEach(el => el.addEventListener('input', () => showErr()));
   }
 
   /* ── Kick off ────────────────────────────────────────── */
