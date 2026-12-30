@@ -108,5 +108,3 @@
 /* ── Closed for Christmas: added by menu-order.js ── */
 .o-closed-note { background: #fff; border: 2px solid var(--accent); border-radius: 12px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; text-align: center; color: var(--ink); line-height: 1.6; }
 .o-closed-note h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.9rem; color: #9a1428; margin-bottom: 0.3rem; }
-.o-closed .o-chip, .o-closed .o-item { pointer-events: none; opacity: 0.55; box-shadow: none; }
-.o-closed .o-note, .o-closed .o-topping-note { display: none; }

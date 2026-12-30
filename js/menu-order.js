@@ -17,6 +17,7 @@
   const VN_TZ = 'Asia/Ho_Chi_Minh';
   const CUTOFF_HOUR = 14;   // deliveries end at 2pm, so today is only offered before then
   const MAX_DAYS_AHEAD = 90;
+  const REOPEN_DATE = '2027-01-04';   // back from the Christmas break: nothing is delivered before this
   function vnNow() {
     const p = {};
     new Intl.DateTimeFormat('en-CA', { timeZone: VN_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
@@ -29,6 +30,7 @@
   function earliestDate() {
     const n = vnNow();
     let d = n.hour < CUTOFF_HOUR ? n.date : addDays(n.date, 1);
+    if (d < REOPEN_DATE) d = REOPEN_DATE;
     while (isWeekend(d)) d = addDays(d, 1);
     return d;
   }
@@ -498,6 +500,7 @@
     if (d.phone.replace(/\D/g, '').length < 8) return ['loPhone', 'Please add a phone number Mika can reach you on.'];
     if (!d.date)  return ['loDate', 'Please choose a delivery date.'];
     if (isWeekend(d.date)) return ['loDate', 'We deliver Monday to Friday. Please pick a weekday.'];
+    if (d.date < REOPEN_DATE) return ['loDate', `We're closed for Christmas. The earliest date is ${prettyDate(min)}.`];
     if (d.date < min) return ['loDate', d.date === n.date ? `Today's delivery window has closed. The earliest date is ${prettyDate(min)}.` : `That date has passed. The earliest date is ${prettyDate(min)}.`];
     if (d.date > addDays(n.date, MAX_DAYS_AHEAD)) return ['loDate', 'Please choose a date within the next three months.'];
     if (d.address.length < 6) return ['loAddress', 'Please add your delivery address.'];
@@ -1129,21 +1132,18 @@
   }
 
   /* ── Kick off ────────────────────────────────────────── */
-  // Christmas break: the menu stays browsable but nothing can be ordered until this time
-  const REOPENS = Date.parse('2027-01-04T00:00:00+07:00');
-
-  function showClosed() {
-    const page = document.querySelector('.order-page'), wrap = page && page.querySelector('.o-wrap');
-    if (!wrap) return;
-    page.classList.add('o-closed');
+  // Christmas break: orders are taken ahead, for delivery from REOPEN_DATE
+  function showHolidayNote() {
+    const wrap = document.querySelector('.order-page .o-wrap');
+    if (!wrap || vnNow().date >= REOPEN_DATE) return;
     wrap.insertAdjacentHTML('afterbegin', `<div class="o-closed-note" role="status">
       <h2>We're closed for Christmas</h2>
-      <p>Online ordering is switched off from <strong>13 December 2026</strong>. We're back on <strong>Monday 4 January 2027</strong>, and you can order again from then.</p>
+      <p>You can order now for delivery from <strong>Monday 4 January 2027</strong>.</p>
       <p>Merry Christmas and a Happy New Year!</p>
     </div>`);
   }
 
-  const start = Date.now() < REOPENS ? showClosed : init;
+  const start = () => { showHolidayNote(); init(); };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start);
   } else {
