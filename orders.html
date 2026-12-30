@@ -1459,8 +1459,13 @@ function renderPicker() {
 }
 
 /* ------------------------------------------------------------------ website orders waiting */
+/* the reference the order page puts in the customer's payment QR (payRef in js/menu-order.js) */
+function payRef_(w) {
+  var d = w.deliveryDate || '', p = String(w.phone || '').replace(/\D/g, '');
+  return d && p ? 'LO ' + d.slice(8, 10) + d.slice(5, 7) + ' ' + p.slice(-4) : '';
+}
 function loadWebOrder(w) {
-  D = newDraft(); D.webId = w.id; D.name = w.customer || ''; D.notes = [w.phone, w.address, w.notes].filter(Boolean).join(' · ');
+  D = newDraft(); D.webId = w.id; D.name = w.customer || ''; D.notes = [payRef_(w), w.phone, w.address, w.notes].filter(Boolean).join(' · ');
   if (/^\d{4}-\d{2}-\d{2}$/.test(w.deliveryDate || '')) D.date = w.deliveryDate;
   D.items = w.items.map(function (it) { var l = JSON.parse(JSON.stringify(it)); l.base = BYVAL[l.value] ? BYVAL[l.value].price : l.price; l.opts = l.opts || {}; return l; });
   var f = findCustomer(D.name); if (f && f.method) D.method = f.method;
@@ -1473,6 +1478,7 @@ function openWeb() {
       w.items.map(function (it) { return h('div', { class: 'sub', text: it.qty + ' × ' + (it.value || it.label) + (it.detail ? ' · ' + it.detail : '') }); }),
       w.deliveryDate ? h('div', { class: 'sub', text: 'Deliver: ' + dayLong(w.deliveryDate) }) : null,
       w.phone ? h('div', { class: 'sub', text: 'Phone: ' + w.phone }) : null,
+      payRef_(w) ? h('div', { class: 'sub', text: 'Payment ref: ' + payRef_(w) }) : null,
       w.address ? h('div', { class: 'sub', text: 'Address: ' + w.address }) : null,
       w.notes ? h('div', { class: 'sub', text: 'Notes: ' + w.notes }) : null,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', text: 'Use for an order', onclick: function () { loadWebOrder(w); } }),

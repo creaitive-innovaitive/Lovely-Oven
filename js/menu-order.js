@@ -549,16 +549,65 @@
     return d;
   }
 
-  function showSent(how, d, retry) {
-    const total = buildItems().reduce((n, i) => n + i.price * i.qty, 0);
-    const box = $id('loConfirm');
-    if (!box) return;
-    $id('loConfirmTitle').textContent = how === 'whatsapp' ? 'One more step' : 'Order copied';
-    $id('loConfirmText').textContent = how === 'whatsapp'
-      ? 'WhatsApp has opened with your order typed in. Press Send there. Your order only reaches Mika once you do, and she will confirm on WhatsApp.'
-      : 'Your order is copied. Paste it into the Zalo chat and press Send. Your order only reaches Mika once you do, and she will confirm on Zalo.';
-    const rows = [['Delivery', `${prettyDate(d.date)}, 11am to 2pm`], ['To', d.address], ['Total', fmt(total)]];
-    const card = $id('loConfirmCard');
+  /* ── Payment QR ────────────────────────────────────────
+     BANK_QR is the text inside img/payment/payment-qr.jpg. Adding an amount and reference makes the
+     banking app fill both in. If the bank account changes, replace it and the three details below. */
+  const BANK_QR = '0002010102111531397007040052044600009388166666638550010A000000727012500069704230111938816666660208QRIBFTTA5204513753037045802VN5914DINH THI TUYEN6006Ha Noi8707CLASSIC6304A252';
+  const BANK_NAME = 'TPBank', BANK_ACCOUNT = '93881666666', BANK_HOLDER = 'DINH THI TUYEN';
+  const QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+  // the integrity hash stops a tampered library from swapping in another account
+  const QR_LIB_SRI = 'sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw==';
+
+  const payRef = d => `LO ${d.date.slice(8, 10)}${d.date.slice(5, 7)} ${d.phone.replace(/\D/g, '').slice(-4)}`;
+  const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v;
+
+  function crc16(s) {
+    let c = 0xFFFF;
+    for (let i = 0; i < s.length; i++) {
+      c ^= s.charCodeAt(i) << 8;
+      for (let b = 0; b < 8; b++) c = (c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1) & 0xFFFF;
+    }
+    return c.toString(16).toUpperCase().padStart(4, '0');
+  }
+
+  function payPayload(amount, ref) {
+    const tags = {};
+    for (let i = 0; i < BANK_QR.length;) {
+      const len = +BANK_QR.slice(i + 2, i + 4);
+      tags[BANK_QR.slice(i, i + 2)] = BANK_QR.slice(i + 4, i + 4 + len);
+      i += 4 + len;
+    }
+    delete tags['63'];             // old checksum
+    tags['01'] = '12';             // one-off code with a fixed amount
+    tags['54'] = String(amount);
+    tags['62'] = tlv('08', ref);
+    const body = Object.keys(tags).sort().map(id => tlv(id, tags[id])).join('') + '6304';
+    return body + crc16(body);
+  }
+
+  let qrLib = null;
+  const loadQrLib = () => qrLib || (qrLib = new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = QR_LIB; s.integrity = QR_LIB_SRI; s.crossOrigin = 'anonymous';
+    s.onload = ok;
+    s.onerror = () => { qrLib = null; s.remove(); fail(); };
+    document.head.appendChild(s);
+  }));
+
+  function drawQr(text) {
+    const q = window.qrcode(0, 'M');
+    q.addData(text); q.make();
+    const n = q.getModuleCount(), px = 8, pad = 4 * px;
+    const c = document.createElement('canvas');
+    c.width = c.height = n * px + pad * 2;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#000';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(pad + x * px, pad + y * px, px, px);
+    return c.toDataURL('image/png');
+  }
+
+  function fillCard(card, rows) {
     card.textContent = '';
     rows.forEach(([k, v]) => {
       const row = document.createElement('div');
@@ -567,6 +616,35 @@
       row.append(a, b);
       card.appendChild(row);
     });
+  }
+
+  function showPayment(amount, ref) {
+    const img = $id('loPayImg'), save = $id('loPaySave'), hint = $id('loPayHint');
+    fillCard($id('loPayCard'), [['Amount', fmt(amount)], ['Reference', ref], [BANK_NAME, BANK_ACCOUNT], ['Name', BANK_HOLDER]]);
+    img.hidden = save.hidden = true;
+    hint.textContent = 'Loading your QR code…';
+    loadQrLib().then(() => {
+      img.src = save.href = drawQr(payPayload(amount, ref));
+      img.hidden = save.hidden = false;
+      hint.textContent = 'Paying on this phone? Save the QR, then open it from your photos in your banking app.';
+    }).catch(() => {
+      img.src = 'img/payment/payment-qr.jpg';   // plain bank code: still works, nothing pre-filled
+      img.hidden = false;
+      hint.textContent = 'Please type the amount and reference above into your banking app.';
+    });
+  }
+
+  function showSent(how, d, retry) {
+    const total = buildItems().reduce((n, i) => n + i.price * i.qty, 0);
+    const box = $id('loConfirm');
+    if (!box) return;
+    $id('loConfirmTitle').textContent = 'Send it, then pay';
+    $id('loConfirmText').textContent = (how === 'whatsapp'
+      ? 'WhatsApp has opened with your order typed in. Press Send there'
+      : 'Your order is copied. Paste it into the Zalo chat and press Send')
+      + ', then pay below and send a screenshot in the same chat. Your order is confirmed once we receive payment.';
+    fillCard($id('loConfirmCard'), [['Delivery', `${prettyDate(d.date)}, 11am to 2pm`], ['To', d.address], ['Total', fmt(total)]]);
+    showPayment(total, payRef(d));
     const again = $id('loConfirmAgain');
     again.textContent = how === 'whatsapp' ? 'Open WhatsApp again' : 'Open Zalo again';
     again.onclick = retry;
@@ -837,6 +915,7 @@
     msg += `📞 Phone:   ${d.phone}\n`;
     msg += `📍 Address: ${d.address}\n`;
     if (d.notes) msg += `📝 Notes:   ${d.notes}\n`;
+    msg += `💳 Payment ref: ${payRef(d)}\n`;
     msg += `\n— Sent from lovelyoven.com`;
     return msg;
   }
@@ -972,6 +1051,7 @@
     </div>
 
     <p class="lo-modal-hint">
+      <strong>Your order is confirmed once we receive payment.</strong> A payment QR appears after you send.<br>
       WhatsApp opens with your order pre-typed. Zalo copies it to your clipboard — just paste when the chat opens.
     </p>
 
@@ -981,6 +1061,13 @@
       <p id="loConfirmText"></p>
       <div class="lo-confirm-card" id="loConfirmCard"></div>
       <button type="button" class="lo-send-btn lo-again" id="loConfirmAgain"></button>
+      <div class="lo-pay">
+        <h4>Pay by QR</h4>
+        <img id="loPayImg" alt="Payment QR code" hidden>
+        <a id="loPaySave" class="lo-pay-save" download="lovely-oven-payment.png" hidden>Save QR image</a>
+        <p id="loPayHint" aria-live="polite"></p>
+        <div class="lo-confirm-card" id="loPayCard"></div>
+      </div>
       <button type="button" class="lo-confirm-done" onclick="loFinish()">Done, clear my order</button>
     </div>
 
