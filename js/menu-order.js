@@ -82,8 +82,8 @@
   const burgerDetail   = () => [ORDER.bflavour, burgerToppings().join(', ') || 'no extra toppings', ORDER.bsides.join(', ') || 'no side'].join(' · ');
 
   /* Build-your-own meals: the builder holds the one being tailored, "Add to order" files it away so another can be built */
-  const mealPriceOf   = m => 130000 + (SIDE_SURCHARGE[m.side] || 0);
-  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), m.carb, sideText(m.side)].join(' · ');
+  const mealPriceOf   = m => 130000 + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
+  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].join(' · ');
   const burgerPriceOf = b => BURGER_BASE + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
   const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].join(' · ');
   const curMeal   = () => ({ protein: ORDER.protein, flavour: ORDER.flavour, spice: ORDER.spiceLevel || '', carb: ORDER.carb, side: ORDER.side });
@@ -256,12 +256,14 @@
     updateBar();
   }
 
-  /* Sides that add to the ₫130,000 chicken meal price */
+  /* Carbs and sides that add to the ₫130,000 chicken meal price */
+  const CARB_SURCHARGE = { 'Turmeric Basmati': 10000 };
   const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000 };
   // BBQ ribs: the chicken-meal sides, plus the turmeric rice at no extra cost
   const MEAL_SIDES = ['Coleslaw', 'Wedges', 'Broccoli', 'Mashed Potato', 'Roasted Veggies', 'Turmeric Basmati', 'Cauliflower Mash'];
-  const chickenPrice = () => 130000 + (SIDE_SURCHARGE[ORDER.side] || 0);
-  const sideText = v => v && SIDE_SURCHARGE[v] ? `${v} (+₫${SIDE_SURCHARGE[v].toLocaleString()})` : v;
+  const withExtra = (v, table) => v && table[v] ? `${v} (+₫${table[v].toLocaleString()})` : v;
+  const carbText = v => withExtra(v, CARB_SURCHARGE);
+  const sideText = v => withExtra(v, SIDE_SURCHARGE);
 
   /* ── Attach click handlers to all selectable items ───── */
   function attachHandlers() {
@@ -614,7 +616,7 @@
             <span class="lo-sum-icon">${s.icon}</span>
             <div class="lo-sum-text">
               <span class="lo-sum-label">${s.label}</span>
-              <span class="lo-sum-val">${val ? (s.key === 'side' ? sideText(val) : val) + spice : '<em>Not chosen yet</em>'}</span>
+              <span class="lo-sum-val">${val ? (s.key === 'side' ? sideText(val) : s.key === 'carb' ? carbText(val) : val) + spice : '<em>Not chosen yet</em>'}</span>
             </div>
             ${val ? '<span class="lo-sum-tick">✓</span>' : ''}
           </div>
@@ -760,7 +762,7 @@
         msg += `🍗 CHICKEN MEAL${meals.length > 1 ? ' ' + (i + 1) : ''}\n`;
         msg += `   Cut:      ${m.protein}\n`;
         msg += `   Marinade: ${m.flavour}${m.spice ? ` (${m.spice})` : ''}\n`;
-        msg += `   Carb:     ${m.carb}\n`;
+        msg += `   Carb:     ${carbText(m.carb)}\n`;
         msg += `   Side:     ${sideText(m.side)}\n`;
         msg += `   Subtotal: ₫${mealPriceOf(m).toLocaleString()}\n\n`;
         grand += mealPriceOf(m);
@@ -769,7 +771,7 @@
         msg += `🍗 CHICKEN MEAL (unfinished)\n`;
         msg += `   Cut:      ${ORDER.protein || '—'}\n`;
         msg += `   Marinade: ${ORDER.flavour ? ORDER.flavour + spice : '—'}\n`;
-        msg += `   Carb:     ${ORDER.carb || '—'}\n`;
+        msg += `   Carb:     ${carbText(ORDER.carb) || '—'}\n`;
         msg += `   Side:     ${sideText(ORDER.side) || '—'}\n\n`;
       }
     }
