@@ -379,7 +379,7 @@ body.busy .btn, body.busy .chip, body.busy .seg button { pointer-events: none; o
           <div class="field">
             <label for="cust">Customer</label>
             <div class="combo">
-              <input type="text" id="cust" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Tap a name below or start typing">
+              <input type="text" id="cust" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Name and surname or nickname">
               <div class="suggest" id="suggest" hidden></div>
             </div>
             <div class="chips" id="recent"></div>
@@ -561,6 +561,12 @@ function credit_(ix, o) {
   return Math.max(0, o.qty - (ix.live[o.oid] || []).length);
 }
 
+/* used until supabase/discounts.sql has been run; after that the admin page's Discounts tab is in charge */
+function defaultDiscounts_() {
+  return { tags: {}, types: [
+    { name: 'Student', off: 20000, items: ['chicken', 'burger', 'Bolognaise 200g', 'Chilli Con Carne Set', 'Cottage Pie & 1 side'] },
+    { name: 'Friend', off: 0, items: [] }, { name: 'Colleague', off: 0, items: [] }, { name: 'Other', off: 0, items: [] }] };
+}
 /* ---- what the form sees ---- */
 function buildState_(data) {
   var today = data.today, ix = indexData_(data);
@@ -607,7 +613,7 @@ function buildState_(data) {
   });
   var byFreq = Object.keys(priceCount).map(Number).sort(function (a, b) { return priceCount[b] - priceCount[a] || a - b; });
   var prices = byFreq.slice(0, 4).sort(function (a, b) { return a - b; });
-  return { today: today, orders: orders.reverse(), meals: meals, customers: customers, prices: prices, topPrice: byFreq[0] || 0, web: data.web || [] };
+  return { today: today, orders: orders.reverse(), meals: meals, customers: customers, prices: prices, topPrice: byFreq[0] || 0, web: data.web || [], discounts: data.discounts || defaultDiscounts_() };
 }
 
 /* validates a list of {date,count}, merges repeats, returns it sorted */
@@ -971,11 +977,19 @@ function fetchAll(table, orderCol) {
   return page(0);
 }
 
+function readDiscounts() {
+  return Promise.all([sb.from('discount_types').select('*').order('sort'), sb.from('customer_tags').select('*')]).then(function (r) {
+    if (r[0].error || r[1].error) return null;
+    var tags = {};
+    r[1].data.forEach(function (t) { tags[t.name] = t.type; });
+    return { tags: tags, types: r[0].data.map(function (t) { return { name: t.name, off: t.amount_off, items: t.items || [] }; }) };
+  }, function () { return null; });
+}
 function readData() {
   var web = sb.from('web_orders').select('*').eq('status', 'New').order('id').then(function (r) { return r.error ? [] : r.data; }, function () { return []; });
-  return Promise.all([fetchAll('orders', 'id'), fetchAll('meals', 'seq'), web]).then(function (rs) {
+  return Promise.all([fetchAll('orders', 'id'), fetchAll('meals', 'seq'), web, readDiscounts()]).then(function (rs) {
     return {
-      today: localToday(), web: rs[2].map(function (w) { return { id: w.id, customer: w.customer, notes: w.notes, items: w.items, total: w.total, status: w.status, deliveryDate: w.delivery_date || '', phone: w.phone || '', address: w.address || '' }; }),
+      today: localToday(), discounts: rs[3], web: rs[2].map(function (w) { return { id: w.id, customer: w.customer, notes: w.notes, items: w.items, total: w.total, status: w.status, deliveryDate: w.delivery_date || '', phone: w.phone || '', address: w.address || '' }; }),
       orders: rs[0].map(function (r) {
         return { row: r.id, date: r.order_date, name: r.customer, qty: r.qty, food: r.food || '', pfood: r.pfood, extra: r.extra || '', pextra: r.pextra, disc: r.disc, paid: r.paid, notes: r.notes || '', items: r.items || [], oid: r.oid || '', method: r.method || '' };
       }),
@@ -1141,7 +1155,7 @@ function askLogin(msg) {
 
 /* ------------------------------------------------------------------ new order */
 function newDraft() {
-  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 150000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, delivery: false, fee: lastFee, showChicken: false, disc: 0, discType: '', payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
+  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 150000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, delivery: false, fee: lastFee, showChicken: false, disc: 0, discType: '', discHand: false, discAuto: false, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
 }
 function autoSchedule() {
   if (D.touched) return;
@@ -1157,22 +1171,37 @@ function fitCounts() {
     if (!D.counts[keys[i]]) delete D.counts[keys[i]];
   }
 }
-/* Students get each ₫150,000 meal for STUDENT_PRICE; website orders marked opts.student already have it */
-function studentDisc_() {
+function discType_(name) { return S.discounts.types.filter(function (t) { return t.name === name; })[0] || null; }
+/* a type with an amount works itself out; website lines already discounted (opts.off) are not discounted twice */
+function typeDisc_(t) {
   return D.items.reduce(function (n, l) {
-    var full = l.g === 'chicken' || l.g === 'burger' || (l.g === 'setmeal' && BYVAL[l.value] && BYVAL[l.value].price === RULES.chickenBase);
-    return full && !l.opts.student ? n + (RULES.chickenBase - STUDENT_PRICE) * l.qty : n;
+    var id = l.g === 'chicken' || l.g === 'burger' ? l.g : l.value;
+    if (l.g === 'delivery' || l.opts.off || l.opts.student || t.items.indexOf(id) < 0) return n;
+    return n + Math.min(t.off, l.price) * l.qty;
   }, 0);
+}
+/* a customer tagged on the admin page gets their discount unless it is changed by hand for this order */
+function applyTag_() {
+  if (!D.discHand) {
+    var t = discType_(S.discounts.tags[baseName_(D.name).toLowerCase()]);
+    if (t && t.off > 0) { D.discType = t.name; D.discAuto = true; }
+    else if (D.discAuto) { D.discType = ''; D.disc = 0; D.discAuto = false; }
+  }
+  var cur = D.discType && discType_(D.discType);
+  if (cur && cur.off > 0) D.disc = typeDisc_(cur);
 }
 function renderDiscount() {
   var host = $('discpick'); host.textContent = '';
-  host.appendChild(dropdown('Apply Discount', [{ title: 'Discount type', items: ['Student', 'Friend', 'Bulk', 'Other'].map(function (v) { return { value: v, label: v + ' discount' }; }) }], function (v) {
-    D.discType = v; D.disc = 0; updateOrder();
-    if (v !== 'Student') $('disc').focus();
+  var names = S.discounts.types.map(function (t) { return t.name; });
+  if (names.indexOf('Bulk') < 0) names.push('Bulk');
+  host.appendChild(dropdown('Apply Discount', [{ title: 'Discount type', items: names.map(function (v) { return { value: v, label: v + ' discount' }; }) }], function (v) {
+    D.discType = v; D.disc = 0; D.discHand = true; D.discAuto = false; updateOrder();
+    if (!$('discwrap').hidden) $('disc').focus();
   }, renderPicker));
+  var t = D.discType && discType_(D.discType), auto = !!(t && t.off > 0);
   $('discrow').hidden = !D.discType;
-  $('discname').textContent = D.discType ? D.discType + ' discount' + (D.discType === 'Student' ? ' − ' + fmt(D.disc) : '') : '';
-  $('discwrap').hidden = D.discType === 'Student';
+  $('discname').textContent = D.discType ? D.discType + ' discount' + (auto ? ' − ' + fmt(D.disc) : '') : '';
+  $('discwrap').hidden = auto;
 }
 function calc() {
   var t = itemTotals_(D.items);
@@ -1198,11 +1227,13 @@ function hasExtras() {
 function problem() {
   var c = calc();
   if (!D.name.trim()) return 'Enter the customer name';
+  if (!findCustomer(D.name) && baseName_(D.name).split(' ').length < 2) return 'New customer: add a surname or nickname';
   if (!D.items.some(isMain_)) return 'Choose at least one meal';
   if (!hasExtras()) return 'Enter the extras, or tap No extras';
   if (D.qty > 1 && !D.when) return 'Choose: same day, one a day, or bank';
   if (c.payable < 0) return 'The discount is bigger than the order';
-  if (D.discType && !D.disc) return D.discType === 'Student' ? 'No meal here gets the student discount' : 'Enter the discount amount';
+  var dt = D.discType && discType_(D.discType);
+  if (D.discType && !D.disc && !(dt && dt.off > 0)) return 'Enter the discount amount';
   if (D.payMode === 'bank' && !bankInfo().n) return 'No banked meals to use';
   if (D.payMode === 'part' && !(D.part > 0 && D.part < c.payable)) return 'Enter how much has been paid';
   return '';
@@ -1265,6 +1296,7 @@ function renderHint() {
   box.textContent = '';
   if (!D.name.trim()) { box.appendChild(h('span', { text: 'Pick a regular or type a new name.' })); return; }
   if (!c) { box.appendChild(h('span', { class: 'pill info', text: 'New customer' })); return; }
+  if (c.name.split(' ').length < 2) box.appendChild(h('span', { class: 'pill warn', text: 'Only one name: add a second on Admin › Discounts' }));
   box.appendChild(h('span', { text: 'Last order ' + dayLong(c.last) + (c.unitPrice ? ' at ' + fmt(c.unitPrice) : '') }));
   if (c.credit > 0) {
     box.appendChild(h('span', { class: 'pill warn', text: plural(c.credit, 'meal') + ' banked, already paid' }));
@@ -1308,18 +1340,18 @@ function syncDelivery() {
   D.items = D.items.filter(function (l) { return l.g !== 'delivery'; });
   if (D.delivery && D.fee > 0) D.items.push({ g: 'delivery', value: 'Delivery', label: 'Delivery', qty: 1, price: D.fee, base: D.fee, detail: '', opts: {} });
 }
-var STUDENT_PRICE = 130000;   // website orders marked opts.student
+function webOff_(l) { return l.opts.off || (l.opts.student ? 20000 : 0); }
 function recalcLine(l) {
   var bits;
   if (l.g === 'delivery') return;
   if (l.g === 'chicken') {
     var csur = RULES.chickenCarbSurcharge[l.opts.carb] || 0, sur = RULES.chickenSideSurcharge[l.opts.side] || 0;
-    l.price = (l.opts.student ? STUDENT_PRICE : RULES.chickenBase) + csur + sur;
-    l.detail = [l.opts.protein, l.opts.flavour + (l.opts.spice ? ' (' + l.opts.spice + ')' : ''), l.opts.carb + (csur ? ' (+' + fmt(csur) + ')' : ''), l.opts.side + (sur ? ' (+' + fmt(sur) + ')' : '')].concat(l.opts.student ? ['Student price'] : []).join(' · ');
+    l.price = RULES.chickenBase - webOff_(l) + csur + sur;
+    l.detail = [l.opts.protein, l.opts.flavour + (l.opts.spice ? ' (' + l.opts.spice + ')' : ''), l.opts.carb + (csur ? ' (+' + fmt(csur) + ')' : ''), l.opts.side + (sur ? ' (+' + fmt(sur) + ')' : '')].concat(webOff_(l) ? [(l.opts.disc || 'Student') + ' price'] : []).join(' · ');
   } else if (l.g === 'burger') {
     var B = MENU.burger, tops = (l.opts.toppings || []).filter(function (t) { return B.toppings.some(function (x) { return x.value === t; }); });
-    l.price = (l.opts.student ? STUDENT_PRICE : B.base) + burgerSides_(l).length * B.sidePrice + tops.reduce(function (n, t) { return n + B.toppings.filter(function (x) { return x.value === t; })[0].price; }, 0);
-    l.detail = [l.opts.flavour, tops.join(', ') || 'no extra toppings', burgerSides_(l).join(', ') || 'no side'].concat(l.opts.student ? ['Student price'] : []).join(' · ');
+    l.price = B.base - webOff_(l) + burgerSides_(l).length * B.sidePrice + tops.reduce(function (n, t) { return n + B.toppings.filter(function (x) { return x.value === t; })[0].price; }, 0);
+    l.detail = [l.opts.flavour, tops.join(', ') || 'no extra toppings', burgerSides_(l).join(', ') || 'no side'].concat(webOff_(l) ? [(l.opts.disc || 'Student') + ' price'] : []).join(' · ');
   } else if (l.g === 'setmeal') {
     var it = BYVAL[l.value];
     var multi = it && it.sides ? (l.opts.sides || []).filter(Boolean) : [];
@@ -1328,7 +1360,7 @@ function recalcLine(l) {
     if (it && it.sides) bits.push('Sides: ' + (multi.length === it.sides ? multi.map(function (v) { return v + (mealSideSur_(v) ? ' (+' + fmt(mealSideSur_(v)) + ')' : ''); }).join(', ') : 'not chosen'));
     if (it && it.rice) bits.push('Add-on: ' + carbOf(l.opts.rice).label + (carbOf(l.opts.rice).extra ? ' (+' + fmt(carbOf(l.opts.rice).extra) + ')' : ''));
     if (it && it.side) bits.push('Side: ' + (l.opts.side ? l.opts.side + (sideExtra(l.opts.side) ? ' (+' + fmt(sideExtra(l.opts.side)) + ')' : '') : 'not chosen'));
-    if (l.opts.student) bits.push('Student price');
+    if (webOff_(l)) bits.push((l.opts.disc || 'Student') + ' price');
     l.detail = bits.join(' · ');
   }
 }
@@ -1487,7 +1519,7 @@ function payRef_(w) {
 function loadWebOrder(w) {
   D = newDraft(); D.webId = w.id; D.name = w.customer || ''; D.notes = [payRef_(w), w.phone, w.address, w.notes].filter(Boolean).join(' · ');
   if (/^\d{4}-\d{2}-\d{2}$/.test(w.deliveryDate || '')) D.date = w.deliveryDate;
-  D.items = w.items.map(function (it) { var l = JSON.parse(JSON.stringify(it)); l.opts = l.opts || {}; l.base = l.opts.student ? STUDENT_PRICE : BYVAL[l.value] ? BYVAL[l.value].price : l.price; return l; });
+  D.items = w.items.map(function (it) { var l = JSON.parse(JSON.stringify(it)); l.opts = l.opts || {}; l.base = BYVAL[l.value] ? BYVAL[l.value].price - webOff_(l) : l.price; return l; });
   var f = findCustomer(D.name); if (f && f.method) D.method = f.method;
   closeModal(); scheduleOrder.reset(); updateOrder();
 }
@@ -1592,7 +1624,7 @@ function updateOrder() {
   $('d-label').textContent = (D.date === S.today ? 'Today · ' : '') + dayLong(D.date);
   setVal($('cust'), D.name);
   setVal($('notes'), D.notes);
-  if (D.discType === 'Student') D.disc = studentDisc_();
+  applyTag_();
   setVal($('disc'), D.disc ? fmt(D.disc) : '');
   setVal($('partamt'), D.part ? fmt(D.part) : '');
 
@@ -1650,7 +1682,7 @@ function wireOrder() {
   bindMoney($('fee'), function (n) { D.fee = n; lastFee = n; try { localStorage.setItem('lo-fee', String(n)); } catch (e) { /* ignore */ } updateOrder(); });
   Array.prototype.forEach.call($('deliv').children, function (b) { b.onclick = function () { D.delivery = b.dataset.v === 'yes'; updateOrder(); if (D.delivery && !D.fee) $('fee').focus(); }; });
   bindMoney($('disc'), function (n) { D.disc = n; updateOrder(); });
-  $('discoff').onclick = function () { D.discType = ''; D.disc = 0; updateOrder(); };
+  $('discoff').onclick = function () { D.discType = ''; D.disc = 0; D.discHand = true; D.discAuto = false; updateOrder(); };
   bindMoney($('partamt'), function (n) { D.part = n; updateOrder(); });
   $('notes').addEventListener('input', function () { D.notes = $('notes').value; });
   Array.prototype.forEach.call($('paymode').children, function (b) {

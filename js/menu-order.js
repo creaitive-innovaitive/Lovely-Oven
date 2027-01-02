@@ -41,7 +41,7 @@
   const ORDER = {
     protein: null, flavour: null, spiceLevel: null, carb: null, side: null,
     bflavour: null, bsides: [], btop: {},   // chicken burger: flavour, optional sides (any number), topping extras { name: price }
-    student: false,
+    discount: null,
     meals: [], burgers: [],   // finished "Build your own" meals added with the Add to order button
     extras:   {},  // { key: { label, price, qty } }
     toppings: {},  // soup-only options, only orderable alongside a soup
@@ -79,23 +79,30 @@
   /* Chicken burger: ₫150,000 with lettuce, tomato and your choice of flavour; a side adds ₫20,000; toppings are extras */
   const BURGER_BASE = 150000, BURGER_SIDE = 20000;
 
-  /* Students pay ₫130,000 for anything whose base price is ₫150,000; add-ons and sides cost the same */
-  const FULL_PRICE = 150000, STUDENT_PRICE = 130000;
-  // SHA-256 of the student code in capitals, so the code itself is not in this public file.
-  // New code: printf 'NEWCODE' | shasum -a 256
-  const STUDENT_HASH = '1ee40eca4b97d8b5825e5657f641aca55826f06603afe420082618fc6f9142a7';
-  const baseOf = base => ORDER.student && base === FULL_PRICE ? STUDENT_PRICE : base;
+  /* Discounts are set on the admin page (Discounts tab). The site can only ask which items have an online
+     discount and try a code; the codes themselves stay in the database. */
+  const FULL_PRICE = 150000;   // chicken meal
+  const RPC_URL = ORDERS_URL.replace('web_orders', 'rpc/');
+  // Used only until supabase/discounts.sql has been run. SHA-256 of the student code in capitals.
+  const FALLBACK = { name: 'Student', off: 20000, items: ['chicken', 'burger', 'Bolognaise 200g', 'Chilli Con Carne Set', 'Cottage Pie & 1 side'] };
+  const FALLBACK_HASH = '1ee40eca4b97d8b5825e5657f641aca55826f06603afe420082618fc6f9142a7';
+  let discountable = FALLBACK.items;
+  const offFor = (id, price) => ORDER.discount && ORDER.discount.items.includes(id) ? Math.min(ORDER.discount.off, price) : 0;
+  const discountTag = id => offFor(id, FULL_PRICE) ? [`${ORDER.discount.name} price`] : [];
+  const discountOpts = (id, price) => offFor(id, price) ? { disc: ORDER.discount.name, off: offFor(id, price) } : {};
+  const rpc = (fn, body) => fetch(RPC_URL + fn, { method: 'POST',
+    headers: { apikey: ORDERS_KEY, Authorization: 'Bearer ' + ORDERS_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
   const burgerStarted  = () => !!(ORDER.bflavour || ORDER.bsides.length || Object.keys(ORDER.btop).length);
   const burgerComplete = () => !!ORDER.bflavour;
-  const burgerPrice    = () => baseOf(BURGER_BASE) + ORDER.bsides.length * BURGER_SIDE + Object.values(ORDER.btop).reduce((n, p) => n + p, 0);
+  const burgerPrice    = () => BURGER_BASE - offFor('burger', BURGER_BASE) + ORDER.bsides.length * BURGER_SIDE + Object.values(ORDER.btop).reduce((n, p) => n + p, 0);
   const burgerToppings = () => Object.keys(ORDER.btop);
   const burgerDetail   = () => [ORDER.bflavour, burgerToppings().join(', ') || 'no extra toppings', ORDER.bsides.join(', ') || 'no side'].join(' · ');
 
   /* Build-your-own meals: the builder holds the one being tailored, "Add to order" files it away so another can be built */
-  const mealPriceOf   = m => baseOf(FULL_PRICE) + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
-  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].concat(ORDER.student ? ['Student price'] : []).join(' · ');
-  const burgerPriceOf = b => baseOf(BURGER_BASE) + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
-  const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].concat(ORDER.student ? ['Student price'] : []).join(' · ');
+  const mealPriceOf   = m => FULL_PRICE - offFor('chicken', FULL_PRICE) + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
+  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].concat(discountTag('chicken')).join(' · ');
+  const burgerPriceOf = b => BURGER_BASE - offFor('burger', BURGER_BASE) + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
+  const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].concat(discountTag('burger')).join(' · ');
   const curMeal   = () => ({ protein: ORDER.protein, flavour: ORDER.flavour, spice: ORDER.spiceLevel || '', carb: ORDER.carb, side: ORDER.side });
   const curBurger = () => ({ flavour: ORDER.bflavour, sides: ORDER.bsides.slice(), top: Object.assign({}, ORDER.btop) });
   const mealReady = () => STEPS.every(s => ORDER[s.key]) && (ORDER.flavour !== 'Peri Peri' || !!ORDER.spiceLevel);
@@ -103,12 +110,12 @@
   const allBurgers = () => ORDER.burgers.concat(burgerComplete() ? [curBurger()] : []);
 
   function recalc(item) {
-    item.price = baseOf(item.base) + carbOf(item.rice).extra + sideExtra(item.side) + item.sides.reduce((n, v) => n + (SIDE_SURCHARGE[v] || 0), 0);
+    item.price = item.base - offFor(item.id, item.base) + carbOf(item.rice).extra + sideExtra(item.side) + item.sides.reduce((n, v) => n + (SIDE_SURCHARGE[v] || 0), 0);
     const bits = [];
     if (item.hasRice) bits.push(`Add-on: ${carbOf(item.rice).label}${carbOf(item.rice).extra ? ` (+${fmt(carbOf(item.rice).extra)})` : ''}`);
     if (item.hasSide) bits.push(`Side: ${item.side ? item.side + (sideExtra(item.side) ? ` (+${fmt(sideExtra(item.side))})` : '') : 'not chosen'}`);
     if (item.sidesN) bits.push(`Sides: ${item.sides.filter(Boolean).length === item.sidesN ? item.sides.map(sideText).join(', ') : 'not chosen'}`);
-    if (ORDER.student && item.base === FULL_PRICE) bits.push('Student price');
+    bits.push(...discountTag(item.id));
     item.detail = bits.join(' · ');
   }
 
@@ -352,7 +359,7 @@
     if (group === 'topping' && soupCount() === 0) return;
 
     if (!store[key]) {
-      store[key] = { label, price, base: price, qty: 0, soup: el.dataset.soup === '1',
+      store[key] = { id: key, label, price, base: price, qty: 0, soup: el.dataset.soup === '1',
         hasRice: el.dataset.rice === '1', hasSide: el.dataset.side === '1', rice: 'No', side: null,
         sidesN: parseInt(el.dataset.sides || '0', 10), sides: [] };
       recalc(store[key]);
@@ -451,7 +458,7 @@
     ['protein', 'flavour', 'carb', 'side', 'spiceLevel'].forEach(k => { ORDER[k] = null; });
     ORDER.bflavour = null; ORDER.bsides = []; ORDER.btop = {};
     ORDER.meals = []; ORDER.burgers = [];
-    ORDER.student = false;
+    ORDER.discount = null;
     ORDER.extras = {};
     ORDER.toppings = {};
     ORDER.setMeals = {};
@@ -507,6 +514,7 @@
   function checkDetails(d) {
     const n = vnNow(), min = earliestDate();
     if (!d.name)  return ['loName', 'Please add your name.'];
+    if (d.name.split(/\s+/).length < 2) return ['loName', 'Please add a surname or nickname too, so we can tell customers apart.'];
     if (d.phone.replace(/\D/g, '').length < 8) return ['loPhone', 'Please add a phone number Mika can reach you on.'];
     if (!d.date)  return ['loDate', 'Please choose a delivery date.'];
     if (isWeekend(d.date)) return ['loDate', 'We deliver Monday to Friday. Please pick a weekday.'];
@@ -702,18 +710,21 @@
     card.scrollTop = $id('loModal').scrollTop = 0;
   }
 
-  function syncStudent() {
-    const eligible = allMeals().length > 0 || allBurgers().length > 0 || Object.values(ORDER.setMeals).some(i => i.base === FULL_PRICE);
-    $id('loStudentBox').hidden = !eligible;
-    $id('loCodeRow').hidden = ORDER.student;
-    $id('loStudentOn').hidden = !ORDER.student;
+  const allQtyItems = () => [ORDER.setMeals, ORDER.extras, ORDER.toppings].flatMap(g => Object.values(g));
+
+  function syncDiscount() {
+    const ids = allQtyItems().map(i => i.id).concat(allMeals().length ? ['chicken'] : [], allBurgers().length ? ['burger'] : []);
+    $id('loDiscBox').hidden = !ORDER.discount && !ids.some(id => discountable.includes(id));
+    $id('loCodeRow').hidden = !!ORDER.discount;
+    $id('loDiscOn').hidden = !ORDER.discount;
+    if (ORDER.discount) $id('loDiscName').textContent = `✓ ${ORDER.discount.name} discount applied`;
   }
 
-  function setStudent(on) {
-    ORDER.student = on;
+  function setDiscount(d) {
+    ORDER.discount = d;
     $id('loCode').value = '';
     $id('loCodeMsg').textContent = '';
-    Object.values(ORDER.setMeals).forEach(recalc);
+    allQtyItems().forEach(recalc);
     updateBar();
     buildSummary();
   }
@@ -721,10 +732,18 @@
   async function applyCode() {
     const code = val('loCode').toUpperCase();
     if (!code) return;
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
-    const hex = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
-    if (hex === STUDENT_HASH) setStudent(true);
-    else $id('loCodeMsg').textContent = "That code isn't right.";
+    try {
+      const r = await rpc('check_discount_code', { p_code: code });
+      let found = null;
+      if (r.status === 404) {   // database not set up yet
+        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+        const hex = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+        if (hex === FALLBACK_HASH) found = FALLBACK;
+      } else if (r.ok) found = await r.json();
+      else throw new Error(r.status);
+      if (found) setDiscount(found);
+      else $id('loCodeMsg').textContent = "That code isn't right.";
+    } catch (e) { $id('loCodeMsg').textContent = "Couldn't check the code. Please try again."; }
   }
 
   function buildSummary() {
@@ -827,7 +846,7 @@
           <span class="lo-sum-icon">🥣</span>
           <div class="lo-sum-text">
             <span class="lo-sum-label">${item.label}</span>
-            <span class="lo-sum-val">× ${item.qty}</span>
+            <span class="lo-sum-val">× ${item.qty}${item.detail ? ' · ' + item.detail : ''}</span>
           </div>
           <span class="lo-sum-tick">₫${line.toLocaleString()}</span>
         </div>`;
@@ -847,7 +866,7 @@
           <span class="lo-sum-icon">➕</span>
           <div class="lo-sum-text">
             <span class="lo-sum-label">${item.label}</span>
-            <span class="lo-sum-val">× ${item.qty}</span>
+            <span class="lo-sum-val">× ${item.qty}${item.detail ? ' · ' + item.detail : ''}</span>
           </div>
           <span class="lo-sum-tick">₫${line.toLocaleString()}</span>
         </div>`;
@@ -867,7 +886,7 @@
     }
 
     el.innerHTML = html;
-    syncStudent();
+    syncDiscount();
 
     el.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
       (b.dataset.remove === 'meal' ? ORDER.meals : ORDER.burgers).splice(+b.dataset.i, 1);
@@ -963,6 +982,7 @@
         const line = item.price * item.qty;
         total += line;
         msg += `   ${item.label} × ${item.qty}  ₫${line.toLocaleString()}\n`;
+        if (item.detail) msg += `      ${item.detail}\n`;
       });
       msg += `   Subtotal: ₫${total.toLocaleString()}\n\n`;
       grand += total;
@@ -976,6 +996,7 @@
         const line = item.price * item.qty;
         total += line;
         msg += `   ${item.label} × ${item.qty}  ₫${line.toLocaleString()}\n`;
+        if (item.detail) msg += `      ${item.detail}\n`;
       });
       msg += `   Subtotal: ₫${total.toLocaleString()}\n\n`;
       grand += total;
@@ -1000,16 +1021,16 @@
     const items = [];
     allMeals().forEach(m => {
       items.push({ g: 'chicken', value: 'chicken', label: 'Chicken meal', qty: 1, price: mealPriceOf(m), detail: mealDetailOf(m),
-        opts: { protein: m.protein, flavour: m.flavour, spice: m.spice || '', carb: m.carb, side: m.side, student: ORDER.student } });
+        opts: { protein: m.protein, flavour: m.flavour, spice: m.spice || '', carb: m.carb, side: m.side, ...discountOpts('chicken', FULL_PRICE) } });
     });
     allBurgers().forEach(b => {
       items.push({ g: 'burger', value: 'Chicken burger', label: 'Chicken burger', qty: 1, price: burgerPriceOf(b), detail: burgerDetailOf(b),
-        opts: { flavour: b.flavour, side: b.sides.join(', '), sides: b.sides.slice(), toppings: Object.keys(b.top), student: ORDER.student } });
+        opts: { flavour: b.flavour, side: b.sides.join(', '), sides: b.sides.slice(), toppings: Object.keys(b.top), ...discountOpts('burger', BURGER_BASE) } });
     });
     [['setmeal', ORDER.setMeals], ['topping', ORDER.toppings], ['extra', ORDER.extras]].forEach(([g, group]) => {
       Object.keys(group).forEach(k => {
         const it = group[k];
-        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: it.sidesN ? { rice: '', side: it.sides.join(', '), sides: it.sides.slice() } : { rice: it.rice || '', side: it.side || '', student: ORDER.student && it.base === FULL_PRICE } });
+        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: Object.assign(it.sidesN ? { rice: '', side: it.sides.join(', '), sides: it.sides.slice() } : { rice: it.rice || '', side: it.side || '' }, discountOpts(k, it.base)) });
       });
     });
     return items;
@@ -1092,20 +1113,20 @@
 
     <div id="loSummary" class="lo-summary"></div>
 
-    <div class="lo-student" id="loStudentBox" hidden>
+    <div class="lo-student" id="loDiscBox" hidden>
       <div class="lo-code-row" id="loCodeRow">
-        <input type="text" id="loCode" class="lo-code" placeholder="Student code" aria-label="Student discount code" autocomplete="off" autocapitalize="characters" maxlength="30" />
+        <input type="text" id="loCode" class="lo-code" placeholder="Discount code" aria-label="Discount code" autocomplete="off" autocapitalize="characters" maxlength="30" />
         <button type="button" class="lo-student-btn" id="loCodeApply">Apply</button>
       </div>
-      <div class="lo-code-row" id="loStudentOn" hidden>
-        <span>✓ Student price applied</span>
+      <div class="lo-code-row" id="loDiscOn" hidden>
+        <span id="loDiscName"></span>
         <button type="button" class="lo-student-btn" id="loCodeRemove">Remove</button>
       </div>
       <small class="lo-field-hint" id="loCodeMsg" role="status"></small>
     </div>
 
     <div class="lo-modal-fields">
-      <label class="lo-label" for="loName">Your name</label>
+      <label class="lo-label" for="loName">Your name and surname (or nickname)</label>
       <input  type="text" id="loName" class="lo-input" autocomplete="name" maxlength="60" />
       <label class="lo-label" for="loPhone">Phone (WhatsApp or Zalo)</label>
       <input  type="tel" id="loPhone" class="lo-input" autocomplete="tel" inputmode="tel" maxlength="20" />
@@ -1162,7 +1183,8 @@
 
     $id('loCodeApply').addEventListener('click', applyCode);
     $id('loCode').addEventListener('keydown', e => { if (e.key === 'Enter') applyCode(); });
-    $id('loCodeRemove').addEventListener('click', () => setStudent(false));
+    $id('loCodeRemove').addEventListener('click', () => setDiscount(null));
+    rpc('public_discount_items').then(r => r.ok ? r.json() : null).then(list => { if (list) discountable = list; }).catch(() => {});
 
     // Order dialog: announced as a dialog, Escape closes it, focus moves in and returns
     const box = document.querySelector('#loModal .lo-modal');

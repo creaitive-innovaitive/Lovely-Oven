@@ -24,3 +24,9 @@ python3 tools/sync_menu.py
 ```
 
 to rebuild the menu page's item list (page 2 of the menu and the PDF). `nutrition.html` uses the same section headings and items, so update it by hand when items are added, renamed or removed.
+
+## Discounts
+
+Who gets what is set on the admin page, Discounts tab: discount types (amount off per item, optional website code), which menu items each applies to, and which type each customer has. The item list is read from `order.html`. The tables come from `supabase/discounts.sql`, run once in the Supabase SQL editor; until then the site uses the built-in student discount.
+
+New customers need two names (a surname or nickname) on both the order page and the staff screen.

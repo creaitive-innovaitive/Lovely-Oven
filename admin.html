@@ -87,6 +87,10 @@ a.btn { display: inline-grid; place-items: center; text-decoration: none; color:
   .menu .btn { min-height: 46px; display: flex; align-items: center; justify-content: flex-start; text-align: left; padding: 0 14px; font-size: 16px; width: 100%; }
   .menu .sub { padding: 2px 6px; }
 }
+.pick input { min-height: 0; width: 22px; height: 22px; accent-color: var(--accent); }
+.pick td:not(:first-child), .pick th:not(:first-child) { text-align: center; }
+.pick .grp td { font-weight: 700; color: var(--muted); background: var(--surface2); text-align: left; }
+.cust input, .cust select { min-height: 36px; }
 .thumb { max-width: 100%; max-height: 220px; border-radius: 10px; }
 </style>
 </head>
@@ -147,10 +151,11 @@ a.btn { display: inline-grid; place-items: center; text-decoration: none; color:
 'use strict';
 var SB = supabase.createClient('https://drkebbkyipipxwcclihc.supabase.co', 'sb_publishable_x2cn9JVmEk5eCUJ3CtiAgA_5zLN4XqM');
 var CATS = ['Ingredients', 'Packaging', 'Delivery', 'Utilities', 'Rent', 'Equipment', 'Marketing', 'Staff', 'Other'];
-var TABS = [['overview', 'Overview'], ['expenses', 'Expenses'], ['tax', 'Tax'], ['data', 'Edit data']];
+var TABS = [['overview', 'Overview'], ['expenses', 'Expenses'], ['tax', 'Tax'], ['discounts', 'Discounts'], ['data', 'Edit data']];
 var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var DB = { orders: [], meals: [], expenses: [], settings: { vat_rate: 3, pit_rate: 1.5, exempt_threshold: 500000000 } };
-var tab = 'overview', dataTable = 'orders', dataQ = '', pending = null;
+var tab = 'overview', dataTable = 'orders', dataQ = '', custQ = '', pending = null;
+var DISC = { types: [], tags: {}, items: [], missing: false };
 var EF = { date: today(), vendor: '', category: 'Ingredients', amount: '', vat: '', notes: '', file: null };
 
 function $(id) { return document.getElementById(id); }
@@ -185,7 +190,7 @@ function load() {
   return Promise.all([fetchAll('orders', 'id'), fetchAll('meals', 'seq'), fetchAll('expenses', 'id'), fetchAll('settings', 'key')]).then(function (r) {
     DB.orders = r[0]; DB.meals = r[1]; DB.expenses = r[2];
     r[3].forEach(function (s) { DB.settings[s.key] = Number(s.value); });
-    render();
+    return loadDiscounts().then(render);
   }).catch(function (e) { toast(e.message, true); });
 }
 
@@ -228,13 +233,14 @@ function render() {
   var r = range();
   $('range').textContent = r[0] === '0000-01-01' ? 'All dates' : r[0] + ' to ' + (r[1] === '9999-12-31' ? 'today' : r[1]);
   $('fromwrap').hidden = $('towrap').hidden = $('period').value !== 'custom';
-  $('periodbar').hidden = tab === 'data';
+  $('periodbar').hidden = tab === 'data' || tab === 'discounts';
   var tabs = $('tabs'); tabs.textContent = '';
   TABS.forEach(function (t) { tabs.appendChild(h('button', { class: 'tab', 'aria-pressed': t[0] === tab ? 'true' : 'false', text: t[1], onclick: function () { tab = t[0]; render(); } })); });
   var v = $('view'); v.textContent = '';
   if (tab === 'overview') v.appendChild(overview(r));
   else if (tab === 'expenses') v.appendChild(expenses(r));
   else if (tab === 'tax') v.appendChild(taxView());
+  else if (tab === 'discounts') v.appendChild(discountView());
   else v.appendChild(dataView());
 }
 
@@ -407,6 +413,125 @@ function taxView() {
     h('div', { class: 'scroll' }, h('table', null, h('tr', null, ['Quarter', 'Revenue', 'VAT', 'Income tax', 'Total tax', 'Costs'].map(th)),
       rows.map(function (x) { return h('tr', null, td(x[0], ''), td(x[1]), td(x[2]), td(x[3]), td(x[2] + x[3]), td(x[4])); }),
       h('tr', null, td('Year', ''), td(tot.rev), td(tot.vat), td(tot.pit), td(tot.vat + tot.pit), td(rows.reduce(function (a, x) { return a + x[4]; }, 0)))))));
+  return box;
+}
+
+/* ---------- discounts ---------- */
+/* the menu comes from the order page, so new dishes show up here by themselves */
+function loadMenu() {
+  return fetch('/order.html', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var items = [{ group: 'Build your own', id: 'chicken', label: 'Chicken meal' }, { group: 'Build your own', id: 'burger', label: 'Chicken burger' }];
+    Array.prototype.forEach.call(doc.querySelectorAll('.o-item[data-value]'), function (el) {
+      var head = el.closest('.o-sec').querySelector('h2').firstChild.textContent.trim();
+      items.push({ group: head, id: el.getAttribute('data-value'), label: el.getAttribute('data-label') || el.getAttribute('data-value') });
+    });
+    return items;
+  });
+}
+function loadDiscounts() {
+  return Promise.all([SB.from('discount_types').select('*').order('sort'), SB.from('customer_tags').select('*'), loadMenu()]).then(function (r) {
+    // until supabase/discounts.sql has been run the tables do not exist
+    DISC.missing = !!(r[0].error || r[1].error);
+    DISC.types = r[0].data || []; DISC.items = r[2]; DISC.tags = {};
+    (r[1].data || []).forEach(function (t) { DISC.tags[t.name] = t.type; });
+  });
+}
+function baseName(raw) { return String(raw == null ? '' : raw).replace(/\s*\((?:cash|transfer|bank)\)\s*/ig, ' ').replace(/\s+/g, ' ').trim(); }
+function saved(q) {
+  return q.then(ok).then(function () { toast('Saved'); return loadDiscounts(); }).then(render)
+    .catch(function (e) { toast(e.message, true); return loadDiscounts().then(render); });
+}
+function customerList() {
+  var map = {};
+  DB.orders.map(function (o) { return o.customer; }).concat(DB.meals.map(function (m) { return m.customer; })).forEach(function (raw) {
+    var n = baseName(raw); if (n) map[n.toLowerCase()] = n;
+  });
+  return Object.keys(map).sort().map(function (k) { return { key: k, name: map[k] }; });
+}
+/* renaming rewrites the name on every order and meal, so banked meals and money owed follow the customer */
+function renameCustomer(c) {
+  var next = baseName(prompt('New name for ' + c.name + ' (add a surname, nickname or other detail):', c.name) || '');
+  if (!next || next === c.name) return;
+  if (next.length > 60) { toast('That name is too long.', true); return; }
+  if (next.toLowerCase() !== c.key && customerList().some(function (x) { return x.key === next.toLowerCase(); }) &&
+      !confirm(next + ' is already a customer. Merge ' + c.name + ' into them? This cannot be undone.')) return;
+  function move(table, pk) {
+    var byRaw = {};
+    DB[table].forEach(function (row) {
+      if (baseName(row.customer).toLowerCase() !== c.key) return;
+      var m = /\((?:cash|transfer|bank)\)/i.exec(row.customer), raw = next + (m ? ' ' + m[0] : '');   // old rows record the payment method in the name
+      (byRaw[raw] = byRaw[raw] || []).push(row[pk]);
+    });
+    return Promise.all(Object.keys(byRaw).map(function (raw) { return SB.from(table).update({ customer: raw }).in(pk, byRaw[raw]).then(ok); }));
+  }
+  var tag = DISC.tags[c.key];
+  move('orders', 'id').then(function () { return move('meals', 'seq'); }).then(function () {
+    if (!tag || next.toLowerCase() === c.key) return null;
+    return SB.from('customer_tags').upsert({ name: next.toLowerCase(), type: tag }).then(ok)
+      .then(function () { return SB.from('customer_tags').delete().eq('name', c.key).then(ok); });
+  }).then(function () { toast('Renamed to ' + next); return load(); }).catch(function (e) { toast(e.message, true); load(); });
+}
+function discountView() {
+  var box = h('div', { style: 'display:grid;gap:14px' });
+  if (DISC.missing) {
+    box.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Discounts' }), h('p', { class: 'note', text: 'One-off setup needed: run supabase/discounts.sql in the Supabase SQL editor, then press Refresh.' })));
+    return box;
+  }
+
+  var newName = h('input', { type: 'text', maxlength: '30', placeholder: 'New type', 'aria-label': 'New discount type' });
+  box.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Discount types' }),
+    h('p', { class: 'sub', text: 'Amount off is per ticked item. Leave it at 0 to type the amount on each order instead. Add a code to offer a discount on the website.' }),
+    h('div', { class: 'scroll' }, h('table', null, h('tr', null, ['Type', 'Amount off (VND)', 'Website code', ''].map(function (x) { return h('th', { text: x }); })),
+      DISC.types.map(function (t) {
+        var off = h('input', { type: 'text', inputmode: 'numeric', class: 'num', value: String(t.amount_off), 'aria-label': t.name + ' amount off' });
+        off.onchange = function () { saved(SB.from('discount_types').update({ amount_off: parseInt(off.value.replace(/\D/g, ''), 10) || 0 }).eq('name', t.name)); };
+        var code = h('input', { type: 'text', maxlength: '30', value: t.code, autocomplete: 'off', placeholder: 'None', 'aria-label': t.name + ' website code' });
+        code.onchange = function () { saved(SB.from('discount_types').update({ code: code.value.trim().toUpperCase() }).eq('name', t.name)); };
+        return h('tr', null, h('td', { text: t.name }), h('td', null, off), h('td', null, code), h('td', null, h('button', { class: 'btn small danger', text: 'Delete', onclick: function () {
+          if (confirm('Delete the ' + t.name + ' discount? Customers tagged with it will have no discount.')) saved(SB.from('discount_types').delete().eq('name', t.name));
+        } })));
+      }))),
+    h('div', { class: 'row' }, newName, h('button', { class: 'btn small', text: 'Add type', onclick: function () {
+      var n = newName.value.trim(); if (!n) return;
+      saved(SB.from('discount_types').insert({ name: n, sort: DISC.types.reduce(function (m, t) { return Math.max(m, t.sort); }, 0) + 1 }));
+    } }))));
+
+  var rows = [], group = '';
+  DISC.items.forEach(function (it) {
+    if (it.group !== group) { group = it.group; rows.push(h('tr', { class: 'grp' }, h('td', { colspan: String(DISC.types.length + 1), text: group }))); }
+    rows.push(h('tr', null, h('td', { text: it.label }), DISC.types.map(function (t) {
+      var cb = h('input', { type: 'checkbox', 'aria-label': t.name + ' discount on ' + it.label });
+      cb.checked = t.items.indexOf(it.id) >= 0;
+      cb.onchange = function () {
+        var list = t.items.filter(function (x) { return x !== it.id; }); if (cb.checked) list.push(it.id);
+        t.items = list; cb.blur();
+        SB.from('discount_types').update({ items: list }).eq('name', t.name).then(ok).then(function () { toast('Saved'); })
+          .catch(function (e) { toast(e.message, true); loadDiscounts().then(render); });
+      };
+      return h('td', null, cb);
+    })));
+  });
+  box.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Items discounted' }), h('p', { class: 'sub', text: 'Only ticked items are discounted.' }),
+    h('div', { style: 'overflow-x:auto' }, h('table', { class: 'pick' }, h('tr', null, h('th', { text: 'Item' }), DISC.types.map(function (t) { return h('th', { text: t.name }); })), rows))));
+
+  var all = customerList(), q = custQ.trim().toLowerCase(), shown = q ? all.filter(function (c) { return c.key.indexOf(q) >= 0; }) : all;
+  var short = all.filter(function (c) { return c.name.split(' ').length < 2; }).length;
+  var search = h('input', { type: 'search', placeholder: 'Search', value: custQ, 'aria-label': 'Search customers' });
+  search.oninput = function () { custQ = search.value; clearTimeout(pending); pending = setTimeout(function () { render(); var s = document.querySelector('#view input[type=search]'); if (s) { s.focus(); s.setSelectionRange(99, 99); } }, 300); };
+  box.appendChild(h('div', { class: 'panel' }, h('div', { class: 'row' }, h('h2', { text: 'Customers' }), search, h('span', { class: 'sub', text: shown.length + ' of ' + all.length })),
+    short ? h('p', { class: 'note', text: short + ' still have only one name. Use Rename to add a surname or nickname.' }) : null,
+    h('div', { style: 'overflow-x:auto' }, h('table', { class: 'cust' }, h('tr', null, ['Customer', 'Discount', ''].map(function (x) { return h('th', { text: x }); })),
+      shown.map(function (c) {
+        var sel = h('select', { 'aria-label': 'Discount for ' + c.name }, h('option', { value: '', text: 'None' }), DISC.types.map(function (t) { return h('option', { value: t.name, text: t.name }); }));
+        sel.value = DISC.tags[c.key] || '';
+        sel.onchange = function () {
+          var v = sel.value; sel.blur();
+          saved(v ? SB.from('customer_tags').upsert({ name: c.key, type: v }) : SB.from('customer_tags').delete().eq('name', c.key));
+        };
+        return h('tr', null, h('td', null, c.name, c.name.split(' ').length < 2 ? [' ', h('span', { class: 'pill', text: 'one name' })] : null), h('td', null, sel),
+          h('td', null, h('button', { class: 'btn small', text: 'Rename', onclick: function () { renameCustomer(c); } })));
+      })))));
   return box;
 }
 
