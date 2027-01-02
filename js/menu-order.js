@@ -81,6 +81,9 @@
 
   /* Students pay ₫130,000 for anything whose base price is ₫150,000; add-ons and sides cost the same */
   const FULL_PRICE = 150000, STUDENT_PRICE = 130000;
+  // SHA-256 of the student code in capitals, so the code itself is not in this public file.
+  // New code: printf 'NEWCODE' | shasum -a 256
+  const STUDENT_HASH = 'b9619f83d08f740e849138afad91d79d094622e3dcd0fac6d0f879a75babdff6';
   const baseOf = base => ORDER.student && base === FULL_PRICE ? STUDENT_PRICE : base;
   const burgerStarted  = () => !!(ORDER.bflavour || ORDER.bsides.length || Object.keys(ORDER.btop).length);
   const burgerComplete = () => !!ORDER.bflavour;
@@ -700,18 +703,28 @@
   }
 
   function syncStudent() {
-    const btn = $id('loStudent');
     const eligible = allBurgers().length > 0 || Object.values(ORDER.setMeals).some(i => i.base === FULL_PRICE);
     $id('loStudentBox').hidden = !eligible;
-    btn.setAttribute('aria-pressed', ORDER.student ? 'true' : 'false');
-    btn.textContent = ORDER.student ? "✓ I'm a student" : "🎓 I'm a student";
+    $id('loCodeRow').hidden = ORDER.student;
+    $id('loStudentOn').hidden = !ORDER.student;
   }
 
-  function toggleStudent() {
-    ORDER.student = !ORDER.student;
+  function setStudent(on) {
+    ORDER.student = on;
+    $id('loCode').value = '';
+    $id('loCodeMsg').textContent = '';
     Object.values(ORDER.setMeals).forEach(recalc);
     updateBar();
     buildSummary();
+  }
+
+  async function applyCode() {
+    const code = val('loCode').toUpperCase();
+    if (!code) return;
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
+    const hex = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+    if (hex === STUDENT_HASH) setStudent(true);
+    else $id('loCodeMsg').textContent = "That code isn't right.";
   }
 
   function buildSummary() {
@@ -1080,8 +1093,15 @@
     <div id="loSummary" class="lo-summary"></div>
 
     <div class="lo-student" id="loStudentBox" hidden>
-      <button type="button" class="lo-student-btn" id="loStudent" aria-pressed="false">🎓 I'm a student</button>
-      <small class="lo-field-hint">Students pay ₫130,000 instead of ₫150,000.</small>
+      <div class="lo-code-row" id="loCodeRow">
+        <input type="text" id="loCode" class="lo-code" placeholder="Student code" aria-label="Student discount code" autocomplete="off" autocapitalize="characters" maxlength="30" />
+        <button type="button" class="lo-student-btn" id="loCodeApply">Apply</button>
+      </div>
+      <div class="lo-code-row" id="loStudentOn" hidden>
+        <span>✓ Student price applied</span>
+        <button type="button" class="lo-student-btn" id="loCodeRemove">Remove</button>
+      </div>
+      <small class="lo-field-hint" id="loCodeMsg" role="status"></small>
     </div>
 
     <div class="lo-modal-fields">
@@ -1140,7 +1160,9 @@
     const watch = new MutationObserver(list => list.forEach(m => { if (m.target.matches('.o-chip[data-group]')) sync(m.target); }));
     document.querySelectorAll('.o-chip[data-group]').forEach(el => watch.observe(el, { attributes: true, attributeFilter: ['class'] }));
 
-    $id('loStudent').addEventListener('click', toggleStudent);
+    $id('loCodeApply').addEventListener('click', applyCode);
+    $id('loCode').addEventListener('keydown', e => { if (e.key === 'Enter') applyCode(); });
+    $id('loCodeRemove').addEventListener('click', () => setStudent(false));
 
     // Order dialog: announced as a dialog, Escape closes it, focus moves in and returns
     const box = document.querySelector('#loModal .lo-modal');
