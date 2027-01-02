@@ -1133,7 +1133,7 @@ function askLogin(msg) {
 
 /* ------------------------------------------------------------------ new order */
 function newDraft() {
-  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 130000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, rate: 0, rateSet: false, delivery: false, fee: lastFee, showChicken: false, disc: 0, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
+  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 130000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, delivery: false, fee: lastFee, showChicken: false, disc: 0, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
 }
 function autoSchedule() {
   if (D.touched) return;
@@ -1278,11 +1278,6 @@ function sidesChips(l, n) {
   return o;
 }
 function sideExtra(v) { var o = RULES.sideOptions.filter(function (x) { return x.value === v; })[0]; return o ? o.extra : 0; }
-/* Dr Kumar's rate caps the price of a main meal; boxes, extras and drinks keep their own price */
-function rated(base, l) { return D && D.rate && SECOF[l.value] !== 'box' ? Math.min(base, D.rate) : base; }
-function recalcAll() { D.items.forEach(recalcLine); }
-function setRate(r, byHand) { D.rate = r; if (byHand) D.rateSet = true; recalcAll(); updateOrder(); }
-function autoRate() { if (D.rateSet) return; var r = /^dr\.?\s*kumar$/i.test(baseName_(D.name)) ? 70000 : 0; if (r !== D.rate) { D.rate = r; recalcAll(); } }
 function syncDelivery() {
   D.items = D.items.filter(function (l) { return l.g !== 'delivery'; });
   if (D.delivery && D.fee > 0) D.items.push({ g: 'delivery', value: 'Delivery', label: 'Delivery', qty: 1, price: D.fee, base: D.fee, detail: '', opts: {} });
@@ -1292,16 +1287,16 @@ function recalcLine(l) {
   if (l.g === 'delivery') return;
   if (l.g === 'chicken') {
     var csur = RULES.chickenCarbSurcharge[l.opts.carb] || 0, sur = RULES.chickenSideSurcharge[l.opts.side] || 0;
-    l.price = rated(RULES.chickenBase, l) + csur + sur;
+    l.price = RULES.chickenBase + csur + sur;
     l.detail = [l.opts.protein, l.opts.flavour + (l.opts.spice ? ' (' + l.opts.spice + ')' : ''), l.opts.carb + (csur ? ' (+' + fmt(csur) + ')' : ''), l.opts.side + (sur ? ' (+' + fmt(sur) + ')' : '')].join(' · ');
   } else if (l.g === 'burger') {
     var B = MENU.burger, tops = (l.opts.toppings || []).filter(function (t) { return B.toppings.some(function (x) { return x.value === t; }); });
-    l.price = rated(B.base, l) + burgerSides_(l).length * B.sidePrice + tops.reduce(function (n, t) { return n + B.toppings.filter(function (x) { return x.value === t; })[0].price; }, 0);
+    l.price = B.base + burgerSides_(l).length * B.sidePrice + tops.reduce(function (n, t) { return n + B.toppings.filter(function (x) { return x.value === t; })[0].price; }, 0);
     l.detail = [l.opts.flavour, tops.join(', ') || 'no extra toppings', burgerSides_(l).join(', ') || 'no side'].join(' · ');
   } else if (l.g === 'setmeal') {
     var it = BYVAL[l.value];
     var multi = it && it.sides ? (l.opts.sides || []).filter(Boolean) : [];
-    l.price = rated(l.base != null ? l.base : it ? it.price : l.price, l) + carbOf(l.opts.rice).extra + (it && it.sides ? multi.reduce(function (n, v) { return n + mealSideSur_(v); }, 0) : sideExtra(l.opts.side));
+    l.price = (l.base != null ? l.base : it ? it.price : l.price) + carbOf(l.opts.rice).extra + (it && it.sides ? multi.reduce(function (n, v) { return n + mealSideSur_(v); }, 0) : sideExtra(l.opts.side));
     bits = [];
     if (it && it.sides) bits.push('Sides: ' + (multi.length === it.sides ? multi.map(function (v) { return v + (mealSideSur_(v) ? ' (+' + fmt(mealSideSur_(v)) + ')' : ''); }).join(', ') : 'not chosen'));
     if (it && it.rice) bits.push('Add-on: ' + carbOf(l.opts.rice).label + (carbOf(l.opts.rice).extra ? ' (+' + fmt(carbOf(l.opts.rice).extra) + ')' : ''));
@@ -1439,10 +1434,6 @@ function renderPicker() {
   var host = $('picker'); host.textContent = '';
   if (!MENU) { host.appendChild(h('p', { class: 'sub', text: 'The menu is not loaded.' })); return; }
   var addItem = function (v) { var it = BYVAL[v]; if (it) bumpItem(it, 1); };
-  var rates = [[0, 'Standard prices'], [70000, 'Dr Kumar · meals 70,000']];
-  host.appendChild(h('div', { class: 'chips', style: 'margin-top:0' }, rates.map(function (r) {
-    return h('button', { type: 'button', class: 'chip', 'aria-pressed': D.rate === r[0] ? 'true' : 'false', text: r[1], onclick: function () { setRate(r[0], true); } });
-  })));
   host.appendChild(h('div', { class: 'drops' },
     dropdown('Meal', [{ title: 'Chicken', items: [{ value: '__chicken', label: 'Chicken meal (choose marinade, carb, side)' }, { value: '__burger', label: 'Chicken burger (choose flavour, toppings, side)' }] }].concat(secItems(['veg', 'set', 'box']).map(function (x) { return { title: x.title, items: x.items }; })), function (v) {
       if (v === '__chicken') { D.showChicken = true; renderPicker(); } else if (v === '__burger') { D.showBurger = true; renderPicker(); } else addItem(v);
@@ -1566,7 +1557,7 @@ function dishesPanel(date) {
 
 function updateOrder() {
   if (!S || !D) return;
-  autoRate(); syncDelivery();
+  syncDelivery();
   D.qty = Math.max(1, itemTotals_(D.items).meals);
   if (!D.touched) autoSchedule(); else fitCounts();
   $('d-label').textContent = (D.date === S.today ? 'Today · ' : '') + dayLong(D.date);
@@ -1612,7 +1603,7 @@ function updateOrder() {
 function wireOrder() {
   $('webbtn').onclick = openWeb;
   var cust = $('cust');
-  cust.addEventListener('input', function () { D.name = cust.value; autoRate(); suggestIdx = -1; showSuggest(); updateOrder(); });
+  cust.addEventListener('input', function () { D.name = cust.value; suggestIdx = -1; showSuggest(); updateOrder(); });
   cust.addEventListener('focus', function () { showSuggest(); });
   cust.addEventListener('blur', function () { setTimeout(hideSuggest, 120); });
   cust.addEventListener('keydown', function (ev) {
@@ -1896,7 +1887,7 @@ function renderCustomers() {
 }
 
 function openBank(c) {
-  var B = { qty: 1, unit: /^dr\.?\s*kumar$/i.test(baseName_(c.name)) ? 70000 : (RULES ? RULES.chickenBase : 130000), date: S.today, method: c.method || 'Transfer' }, totalEl;
+  var B = { qty: 1, unit: RULES ? RULES.chickenBase : 130000, date: S.today, method: c.method || 'Transfer' }, totalEl;
   function draw() {
     var unitInp = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Price per meal', value: fmt(B.unit) });
     totalEl = h('strong', { text: fmt(B.qty * B.unit) });
