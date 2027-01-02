@@ -220,7 +220,7 @@ document.querySelectorAll('.card, .phil-card').forEach(el => animObserver.observ
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Happy New Year');
   el.innerHTML = '<div class="promo-card">' +
-    '<img src="/img/promo/new-year.webp" width="1080" height="1080" alt="Happy New Year 2027 from Lovely Oven. Taking orders now for Monday 4th.">' +
+    '<img src="/img/promo/new-year.webp?v=2" width="1080" height="1080" alt="Happy New Year 2027 from Lovely Oven. Taking orders now for Monday 4th.">' +
     '<button class="promo-close" type="button" aria-label="Close">&times;</button></div>';
 
   const closeBtn = el.querySelector('.promo-close');
