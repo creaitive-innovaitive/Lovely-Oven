@@ -692,7 +692,7 @@
     $id('loConfirmTitle').textContent = 'Two steps to finish';
     $id('loConfirmText').textContent = (wa
       ? 'First send your order: tap the button below and press Send in WhatsApp.'
-      : 'First send your order: tap the button below, then paste it into the Zalo chat and press Send.')
+      : 'First send your order: tap the button below. On the Zalo page that opens, press Message, paste your order into the chat and press Send.')
       + ' Then come back here to pay, and send a screenshot in the same chat. Your order is confirmed once we receive payment.';
     fillCard($id('loConfirmCard'), [['Delivery', `${prettyDate(d.date)}, 11am to 2pm`], ['To', d.address], ['Total', fmt(total)]]);
     showPayment(total, payRef(d));
