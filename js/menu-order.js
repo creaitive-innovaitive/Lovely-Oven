@@ -92,8 +92,8 @@
   const burgerDetail   = () => [ORDER.bflavour, burgerToppings().join(', ') || 'no extra toppings', ORDER.bsides.join(', ') || 'no side'].join(' · ');
 
   /* Build-your-own meals: the builder holds the one being tailored, "Add to order" files it away so another can be built */
-  const mealPriceOf   = m => 130000 + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
-  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].join(' · ');
+  const mealPriceOf   = m => baseOf(FULL_PRICE) + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
+  const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].concat(ORDER.student ? ['Student price'] : []).join(' · ');
   const burgerPriceOf = b => baseOf(BURGER_BASE) + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
   const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].concat(ORDER.student ? ['Student price'] : []).join(' · ');
   const curMeal   = () => ({ protein: ORDER.protein, flavour: ORDER.flavour, spice: ORDER.spiceLevel || '', carb: ORDER.carb, side: ORDER.side });
@@ -267,7 +267,7 @@
     updateBar();
   }
 
-  /* Carbs and sides that add to the ₫130,000 chicken meal price */
+  /* Carbs and sides that add to the chicken meal price */
   const CARB_SURCHARGE = { 'Turmeric Basmati': 10000 };
   const SIDE_SURCHARGE = { 'Cauliflower Mash': 10000, 'Turmeric Basmati': 10000 };
   // BBQ ribs: the chicken-meal sides, plus the turmeric rice
@@ -703,7 +703,7 @@
   }
 
   function syncStudent() {
-    const eligible = allBurgers().length > 0 || Object.values(ORDER.setMeals).some(i => i.base === FULL_PRICE);
+    const eligible = allMeals().length > 0 || allBurgers().length > 0 || Object.values(ORDER.setMeals).some(i => i.base === FULL_PRICE);
     $id('loStudentBox').hidden = !eligible;
     $id('loCodeRow').hidden = ORDER.student;
     $id('loStudentOn').hidden = !ORDER.student;
@@ -1000,7 +1000,7 @@
     const items = [];
     allMeals().forEach(m => {
       items.push({ g: 'chicken', value: 'chicken', label: 'Chicken meal', qty: 1, price: mealPriceOf(m), detail: mealDetailOf(m),
-        opts: { protein: m.protein, flavour: m.flavour, spice: m.spice || '', carb: m.carb, side: m.side } });
+        opts: { protein: m.protein, flavour: m.flavour, spice: m.spice || '', carb: m.carb, side: m.side, student: ORDER.student } });
     });
     allBurgers().forEach(b => {
       items.push({ g: 'burger', value: 'Chicken burger', label: 'Chicken burger', qty: 1, price: burgerPriceOf(b), detail: burgerDetailOf(b),
