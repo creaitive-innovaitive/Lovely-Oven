@@ -500,7 +500,7 @@
     if (d.phone.replace(/\D/g, '').length < 8) return ['loPhone', 'Please add a phone number Mika can reach you on.'];
     if (!d.date)  return ['loDate', 'Please choose a delivery date.'];
     if (isWeekend(d.date)) return ['loDate', 'We deliver Monday to Friday. Please pick a weekday.'];
-    if (d.date < REOPEN_DATE) return ['loDate', `We're closed for Christmas. The earliest date is ${prettyDate(min)}.`];
+    if (d.date < REOPEN_DATE) return ['loDate', `We're back on Monday 4 January. The earliest date is ${prettyDate(min)}.`];
     if (d.date < min) return ['loDate', d.date === n.date ? `Today's delivery window has closed. The earliest date is ${prettyDate(min)}.` : `That date has passed. The earliest date is ${prettyDate(min)}.`];
     if (d.date > addDays(n.date, MAX_DAYS_AHEAD)) return ['loDate', 'Please choose a date within the next three months.'];
     if (d.address.length < 6) return ['loAddress', 'Please add your delivery address.'];
@@ -1130,14 +1130,13 @@
   }
 
   /* ── Kick off ────────────────────────────────────────── */
-  // Christmas break: orders are taken ahead, for delivery from REOPEN_DATE
+  // Holiday break: orders are taken ahead, for delivery from REOPEN_DATE
   function showHolidayNote() {
     const wrap = document.querySelector('.order-page .o-wrap');
     if (!wrap || vnNow().date >= REOPEN_DATE) return;
     wrap.insertAdjacentHTML('afterbegin', `<div class="o-closed-note" role="status">
-      <h2>We're closed for Christmas</h2>
-      <p>You can order now for delivery from <strong>Monday 4 January 2027</strong>.</p>
-      <p>Merry Christmas and a Happy New Year!</p>
+      <h2>Happy New Year!</h2>
+      <p>We're taking orders now for delivery from <strong>Monday 4 January 2027</strong>.</p>
     </div>`);
   }
 

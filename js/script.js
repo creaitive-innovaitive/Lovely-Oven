@@ -208,19 +208,19 @@ document.querySelectorAll('.card, .phil-card').forEach(el => animObserver.observ
   } catch (e) { /* ignore */ }
 })();
 
-/* ── Christmas closure pop-up: once per visit on any public page, until we reopen on 4 January (Vietnam time) ── */
+/* ── New Year pop-up: once per visit on any public page, until we reopen on 4 January (Vietnam time) ── */
 (function () {
   if (Date.now() >= Date.parse('2027-01-04T00:00:00+07:00')) return;
-  const KEY = 'closureSeen';
+  const KEY = 'newYearSeen';
   try { if (sessionStorage.getItem(KEY)) return; } catch (e) { /* private mode: show it */ }
 
   const el = document.createElement('div');
   el.className = 'promo';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', 'Christmas closing dates');
+  el.setAttribute('aria-label', 'Happy New Year');
   el.innerHTML = '<div class="promo-card">' +
-    '<img src="/img/promo/christmas-closure.webp" width="1080" height="1080" alt="Lovely Oven will be closed from 13th December 2026 and will be back on 4th January 2027. Wishing all our customers a Merry Christmas and a Happy New Year!">' +
+    '<img src="/img/promo/new-year.webp" width="1080" height="1080" alt="Happy New Year 2027 from Lovely Oven. Taking orders now for Monday 4th.">' +
     '<button class="promo-close" type="button" aria-label="Close">&times;</button></div>';
 
   const closeBtn = el.querySelector('.promo-close');
