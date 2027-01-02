@@ -1133,7 +1133,7 @@ function askLogin(msg) {
 
 /* ------------------------------------------------------------------ new order */
 function newDraft() {
-  return { date: lastDate || S.today, name: '', qty: 1, unit: S.topPrice || 100000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, rate: 0, rateSet: false, delivery: false, fee: lastFee, showChicken: false, disc: 0, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
+  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 130000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, rate: 0, rateSet: false, delivery: false, fee: lastFee, showChicken: false, disc: 0, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
 }
 function autoSchedule() {
   if (D.touched) return;
@@ -1278,7 +1278,7 @@ function sidesChips(l, n) {
   return o;
 }
 function sideExtra(v) { var o = RULES.sideOptions.filter(function (x) { return x.value === v; })[0]; return o ? o.extra : 0; }
-/* student / Dr Kumar rate caps the price of a main meal; boxes, extras and drinks keep their own price */
+/* Dr Kumar's rate caps the price of a main meal; boxes, extras and drinks keep their own price */
 function rated(base, l) { return D && D.rate && SECOF[l.value] !== 'box' ? Math.min(base, D.rate) : base; }
 function recalcAll() { D.items.forEach(recalcLine); }
 function setRate(r, byHand) { D.rate = r; if (byHand) D.rateSet = true; recalcAll(); updateOrder(); }
@@ -1439,7 +1439,7 @@ function renderPicker() {
   var host = $('picker'); host.textContent = '';
   if (!MENU) { host.appendChild(h('p', { class: 'sub', text: 'The menu is not loaded.' })); return; }
   var addItem = function (v) { var it = BYVAL[v]; if (it) bumpItem(it, 1); };
-  var rates = [[0, 'Standard prices'], [100000, 'Student · meals 100,000'], [70000, 'Dr Kumar · meals 70,000']];
+  var rates = [[0, 'Standard prices'], [70000, 'Dr Kumar · meals 70,000']];
   host.appendChild(h('div', { class: 'chips', style: 'margin-top:0' }, rates.map(function (r) {
     return h('button', { type: 'button', class: 'chip', 'aria-pressed': D.rate === r[0] ? 'true' : 'false', text: r[1], onclick: function () { setRate(r[0], true); } });
   })));
@@ -1896,7 +1896,7 @@ function renderCustomers() {
 }
 
 function openBank(c) {
-  var B = { qty: 1, unit: c.unitPrice || S.topPrice || 100000, date: S.today, method: c.method || 'Transfer' }, totalEl;
+  var B = { qty: 1, unit: /^dr\.?\s*kumar$/i.test(baseName_(c.name)) ? 70000 : (RULES ? RULES.chickenBase : 130000), date: S.today, method: c.method || 'Transfer' }, totalEl;
   function draw() {
     var unitInp = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Price per meal', value: fmt(B.unit) });
     totalEl = h('strong', { text: fmt(B.qty * B.unit) });
