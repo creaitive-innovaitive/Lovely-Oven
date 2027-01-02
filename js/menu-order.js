@@ -690,10 +690,12 @@
     if (!box) return;
     const wa = how === 'whatsapp';
     $id('loConfirmTitle').textContent = 'Two steps to finish';
-    $id('loConfirmText').textContent = (wa
-      ? 'First send your order: tap the button below and press Send in WhatsApp.'
-      : 'First send your order: tap the button below. On the Zalo page that opens, press Message, paste your order into the chat and press Send.')
-      + ' Then come back here to pay, and send a screenshot in the same chat. Your order is confirmed once we receive payment.';
+    $id('loConfirmText').replaceChildren(...[
+      'First send your order: tap the button below.',
+      wa ? 'Press Send in WhatsApp.' : 'On the Zalo page that opens, press Message, paste your order into the chat and press Send.',
+      'Then come back here to pay, and send a screenshot in the same chat.',
+      'Your order is confirmed once we receive payment.'
+    ].map(step => Object.assign(document.createElement('li'), { textContent: step })));
     fillCard($id('loConfirmCard'), [['Delivery', `${prettyDate(d.date)}, 11am to 2pm`], ['To', d.address], ['Total', fmt(total)]]);
     showPayment(total, payRef(d));
     const btn = $id('loConfirmAgain'), done = $id('loConfirmDone');
@@ -1013,6 +1015,7 @@
     if (d.notes) msg += `📝 Notes:   ${d.notes}\n`;
     msg += `💳 Payment ref: ${payRef(d)}\n`;
     msg += `\n— Sent from lovelyoven.com`;
+    msg += `\nRemember to send your payment confirmation screenshot to Zalo / WhatsApp`;
     return msg;
   }
 
@@ -1157,7 +1160,7 @@
 
     <div class="lo-confirm" id="loConfirm" hidden>
       <h3 class="lo-modal-title" id="loConfirmTitle"></h3>
-      <p id="loConfirmText"></p>
+      <ul id="loConfirmText" class="lo-confirm-steps"></ul>
       <div class="lo-confirm-card" id="loConfirmCard"></div>
       <button type="button" class="lo-send-btn lo-again" id="loConfirmAgain"></button>
       <div class="lo-pay">
