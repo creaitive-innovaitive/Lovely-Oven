@@ -83,7 +83,7 @@
   const FULL_PRICE = 150000, STUDENT_PRICE = 130000;
   // SHA-256 of the student code in capitals, so the code itself is not in this public file.
   // New code: printf 'NEWCODE' | shasum -a 256
-  const STUDENT_HASH = 'b9619f83d08f740e849138afad91d79d094622e3dcd0fac6d0f879a75babdff6';
+  const STUDENT_HASH = '1ee40eca4b97d8b5825e5657f641aca55826f06603afe420082618fc6f9142a7';
   const baseOf = base => ORDER.student && base === FULL_PRICE ? STUDENT_PRICE : base;
   const burgerStarted  = () => !!(ORDER.bflavour || ORDER.bsides.length || Object.keys(ORDER.btop).length);
   const burgerComplete = () => !!ORDER.bflavour;
