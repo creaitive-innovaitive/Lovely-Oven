@@ -41,6 +41,7 @@
   const ORDER = {
     protein: null, flavour: null, spiceLevel: null, carb: null, side: null,
     bflavour: null, bsides: [], btop: {},   // chicken burger: flavour, optional sides (any number), topping extras { name: price }
+    student: false,
     meals: [], burgers: [],   // finished "Build your own" meals added with the Add to order button
     extras:   {},  // { key: { label, price, qty } }
     toppings: {},  // soup-only options, only orderable alongside a soup
@@ -75,19 +76,23 @@
   const sideExtra = v => (SIDE_OPTIONS.find(o => o.value === v) || {}).extra || 0;
   const fmt = n => '₫' + n.toLocaleString();
 
-  /* Chicken burger: ₫100,000 with lettuce, tomato and your choice of flavour; a side adds ₫20,000; toppings are extras */
-  const BURGER_BASE = 100000, BURGER_SIDE = 20000;
+  /* Chicken burger: ₫150,000 with lettuce, tomato and your choice of flavour; a side adds ₫20,000; toppings are extras */
+  const BURGER_BASE = 150000, BURGER_SIDE = 20000;
+
+  /* Students pay ₫130,000 for anything whose base price is ₫150,000; add-ons and sides cost the same */
+  const FULL_PRICE = 150000, STUDENT_PRICE = 130000;
+  const baseOf = base => ORDER.student && base === FULL_PRICE ? STUDENT_PRICE : base;
   const burgerStarted  = () => !!(ORDER.bflavour || ORDER.bsides.length || Object.keys(ORDER.btop).length);
   const burgerComplete = () => !!ORDER.bflavour;
-  const burgerPrice    = () => BURGER_BASE + ORDER.bsides.length * BURGER_SIDE + Object.values(ORDER.btop).reduce((n, p) => n + p, 0);
+  const burgerPrice    = () => baseOf(BURGER_BASE) + ORDER.bsides.length * BURGER_SIDE + Object.values(ORDER.btop).reduce((n, p) => n + p, 0);
   const burgerToppings = () => Object.keys(ORDER.btop);
   const burgerDetail   = () => [ORDER.bflavour, burgerToppings().join(', ') || 'no extra toppings', ORDER.bsides.join(', ') || 'no side'].join(' · ');
 
   /* Build-your-own meals: the builder holds the one being tailored, "Add to order" files it away so another can be built */
   const mealPriceOf   = m => 130000 + (CARB_SURCHARGE[m.carb] || 0) + (SIDE_SURCHARGE[m.side] || 0);
   const mealDetailOf  = m => [m.protein, m.flavour + (m.spice ? ` (${m.spice})` : ''), carbText(m.carb), sideText(m.side)].join(' · ');
-  const burgerPriceOf = b => BURGER_BASE + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
-  const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].join(' · ');
+  const burgerPriceOf = b => baseOf(BURGER_BASE) + b.sides.length * BURGER_SIDE + Object.values(b.top).reduce((n, p) => n + p, 0);
+  const burgerDetailOf = b => [b.flavour, Object.keys(b.top).join(', ') || 'no extra toppings', b.sides.join(', ') || 'no side'].concat(ORDER.student ? ['Student price'] : []).join(' · ');
   const curMeal   = () => ({ protein: ORDER.protein, flavour: ORDER.flavour, spice: ORDER.spiceLevel || '', carb: ORDER.carb, side: ORDER.side });
   const curBurger = () => ({ flavour: ORDER.bflavour, sides: ORDER.bsides.slice(), top: Object.assign({}, ORDER.btop) });
   const mealReady = () => STEPS.every(s => ORDER[s.key]) && (ORDER.flavour !== 'Peri Peri' || !!ORDER.spiceLevel);
@@ -95,11 +100,12 @@
   const allBurgers = () => ORDER.burgers.concat(burgerComplete() ? [curBurger()] : []);
 
   function recalc(item) {
-    item.price = item.base + carbOf(item.rice).extra + sideExtra(item.side) + item.sides.reduce((n, v) => n + (SIDE_SURCHARGE[v] || 0), 0);
+    item.price = baseOf(item.base) + carbOf(item.rice).extra + sideExtra(item.side) + item.sides.reduce((n, v) => n + (SIDE_SURCHARGE[v] || 0), 0);
     const bits = [];
     if (item.hasRice) bits.push(`Add-on: ${carbOf(item.rice).label}${carbOf(item.rice).extra ? ` (+${fmt(carbOf(item.rice).extra)})` : ''}`);
     if (item.hasSide) bits.push(`Side: ${item.side ? item.side + (sideExtra(item.side) ? ` (+${fmt(sideExtra(item.side))})` : '') : 'not chosen'}`);
     if (item.sidesN) bits.push(`Sides: ${item.sides.filter(Boolean).length === item.sidesN ? item.sides.map(sideText).join(', ') : 'not chosen'}`);
+    if (ORDER.student && item.base === FULL_PRICE) bits.push('Student price');
     item.detail = bits.join(' · ');
   }
 
@@ -442,6 +448,7 @@
     ['protein', 'flavour', 'carb', 'side', 'spiceLevel'].forEach(k => { ORDER[k] = null; });
     ORDER.bflavour = null; ORDER.bsides = []; ORDER.btop = {};
     ORDER.meals = []; ORDER.burgers = [];
+    ORDER.student = false;
     ORDER.extras = {};
     ORDER.toppings = {};
     ORDER.setMeals = {};
@@ -692,6 +699,21 @@
     card.scrollTop = $id('loModal').scrollTop = 0;
   }
 
+  function syncStudent() {
+    const btn = $id('loStudent');
+    const eligible = allBurgers().length > 0 || Object.values(ORDER.setMeals).some(i => i.base === FULL_PRICE);
+    $id('loStudentBox').hidden = !eligible;
+    btn.setAttribute('aria-pressed', ORDER.student ? 'true' : 'false');
+    btn.textContent = ORDER.student ? "✓ I'm a student" : "🎓 I'm a student";
+  }
+
+  function toggleStudent() {
+    ORDER.student = !ORDER.student;
+    Object.values(ORDER.setMeals).forEach(recalc);
+    updateBar();
+    buildSummary();
+  }
+
   function buildSummary() {
     const el = document.getElementById('loSummary');
     if (!el) return;
@@ -832,6 +854,7 @@
     }
 
     el.innerHTML = html;
+    syncStudent();
 
     el.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => {
       (b.dataset.remove === 'meal' ? ORDER.meals : ORDER.burgers).splice(+b.dataset.i, 1);
@@ -968,12 +991,12 @@
     });
     allBurgers().forEach(b => {
       items.push({ g: 'burger', value: 'Chicken burger', label: 'Chicken burger', qty: 1, price: burgerPriceOf(b), detail: burgerDetailOf(b),
-        opts: { flavour: b.flavour, side: b.sides.join(', '), sides: b.sides.slice(), toppings: Object.keys(b.top) } });
+        opts: { flavour: b.flavour, side: b.sides.join(', '), sides: b.sides.slice(), toppings: Object.keys(b.top), student: ORDER.student } });
     });
     [['setmeal', ORDER.setMeals], ['topping', ORDER.toppings], ['extra', ORDER.extras]].forEach(([g, group]) => {
       Object.keys(group).forEach(k => {
         const it = group[k];
-        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: it.sidesN ? { rice: '', side: it.sides.join(', '), sides: it.sides.slice() } : { rice: it.rice || '', side: it.side || '' } });
+        items.push({ g, value: k, label: it.label, qty: it.qty, price: it.price, detail: it.detail || '', opts: it.sidesN ? { rice: '', side: it.sides.join(', '), sides: it.sides.slice() } : { rice: it.rice || '', side: it.side || '', student: ORDER.student && it.base === FULL_PRICE } });
       });
     });
     return items;
@@ -1056,6 +1079,11 @@
 
     <div id="loSummary" class="lo-summary"></div>
 
+    <div class="lo-student" id="loStudentBox" hidden>
+      <button type="button" class="lo-student-btn" id="loStudent" aria-pressed="false">🎓 I'm a student</button>
+      <small class="lo-field-hint">Students pay ₫130,000 instead of ₫150,000.</small>
+    </div>
+
     <div class="lo-modal-fields">
       <label class="lo-label" for="loName">Your name</label>
       <input  type="text" id="loName" class="lo-input" autocomplete="name" maxlength="60" />
@@ -1111,6 +1139,8 @@
     const sync = el => el.setAttribute('aria-pressed', el.classList.contains('order-selected') ? 'true' : 'false');
     const watch = new MutationObserver(list => list.forEach(m => { if (m.target.matches('.o-chip[data-group]')) sync(m.target); }));
     document.querySelectorAll('.o-chip[data-group]').forEach(el => watch.observe(el, { attributes: true, attributeFilter: ['class'] }));
+
+    $id('loStudent').addEventListener('click', toggleStudent);
 
     // Order dialog: announced as a dialog, Escape closes it, focus moves in and returns
     const box = document.querySelector('#loModal .lo-modal');

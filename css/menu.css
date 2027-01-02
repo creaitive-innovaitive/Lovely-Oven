@@ -1429,6 +1429,22 @@ a.morder-link:hover .morder-icon { opacity: 0.9; }
   font-weight: 600;
 }
 
+/* Student price toggle in the order dialog */
+.lo-student { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }
+.lo-student[hidden] { display: none; }
+.lo-student-btn {
+  padding: 8px 18px;
+  border: 1.5px solid var(--terra);
+  border-radius: 20px;
+  background: transparent;
+  font-family: 'Jost', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--terra);
+  cursor: pointer;
+}
+.lo-student-btn[aria-pressed="true"] { background: var(--terra); color: #fff; }
+
 /* Name / notes fields */
 .lo-modal-fields {
   margin-top: 1.25rem;
