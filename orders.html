@@ -407,10 +407,18 @@ body.busy .btn, body.busy .chip, body.busy .seg button { pointer-events: none; o
             </div>
           </div>
           <div class="field">
-            <button type="button" class="more" id="more" aria-expanded="false"><span>Notes or discount</span><span class="pill" id="more-sum">None</span><span aria-hidden="true">▾</span></button>
+            <label>Discount</label>
+            <div id="discpick"></div>
+            <div class="inline" id="discrow" hidden>
+              <strong id="discname"></strong>
+              <div class="money" id="discwrap"><input type="text" id="disc" inputmode="numeric" autocomplete="off" placeholder="Amount off" aria-label="Discount amount"><span>VND</span></div>
+              <button type="button" class="btn" id="discoff">Remove</button>
+            </div>
+          </div>
+          <div class="field">
+            <button type="button" class="more" id="more" aria-expanded="false"><span>Notes</span><span class="pill" id="more-sum">None</span><span aria-hidden="true">▾</span></button>
             <div class="extras" id="extras" hidden>
               <div class="field"><label for="notes">Notes</label><input type="text" id="notes" autocomplete="off" placeholder="Optional"></div>
-              <div class="field"><label for="disc">Freebie or discount</label><div class="money"><input type="text" id="disc" inputmode="numeric" autocomplete="off" placeholder="0"><span>VND</span></div></div>
             </div>
           </div>
         </div>
@@ -1133,7 +1141,7 @@ function askLogin(msg) {
 
 /* ------------------------------------------------------------------ new order */
 function newDraft() {
-  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 150000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, delivery: false, fee: lastFee, showChicken: false, disc: 0, payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
+  return { date: lastDate || S.today, name: '', qty: 1, unit: RULES ? RULES.chickenBase : 150000, picker: true, items: [], webId: null, food: '', notes: '', extra: '', extraPrice: 0, delivery: false, fee: lastFee, showChicken: false, disc: 0, discType: '', payMode: 'full', part: 0, method: lastMethod, counts: {}, when: '', noExtra: false, touched: false, weekends: false, extrasOpen: false };
 }
 function autoSchedule() {
   if (D.touched) return;
@@ -1148,6 +1156,23 @@ function fitCounts() {
     n = Math.min(over, D.counts[keys[i]]); over -= n; D.counts[keys[i]] -= n;
     if (!D.counts[keys[i]]) delete D.counts[keys[i]];
   }
+}
+/* Students get each ₫150,000 meal for STUDENT_PRICE; website orders marked opts.student already have it */
+function studentDisc_() {
+  return D.items.reduce(function (n, l) {
+    var full = l.g === 'chicken' || l.g === 'burger' || (l.g === 'setmeal' && BYVAL[l.value] && BYVAL[l.value].price === RULES.chickenBase);
+    return full && !l.opts.student ? n + (RULES.chickenBase - STUDENT_PRICE) * l.qty : n;
+  }, 0);
+}
+function renderDiscount() {
+  var host = $('discpick'); host.textContent = '';
+  host.appendChild(dropdown('Apply Discount', [{ title: 'Discount type', items: ['Student', 'Friend', 'Bulk', 'Other'].map(function (v) { return { value: v, label: v + ' discount' }; }) }], function (v) {
+    D.discType = v; D.disc = 0; updateOrder();
+    if (v !== 'Student') $('disc').focus();
+  }, renderPicker));
+  $('discrow').hidden = !D.discType;
+  $('discname').textContent = D.discType ? D.discType + ' discount' + (D.discType === 'Student' ? ' − ' + fmt(D.disc) : '') : '';
+  $('discwrap').hidden = D.discType === 'Student';
 }
 function calc() {
   var t = itemTotals_(D.items);
@@ -1177,6 +1202,7 @@ function problem() {
   if (!hasExtras()) return 'Enter the extras, or tap No extras';
   if (D.qty > 1 && !D.when) return 'Choose: same day, one a day, or bank';
   if (c.payable < 0) return 'The discount is bigger than the order';
+  if (D.discType && !D.disc) return D.discType === 'Student' ? 'No meal here gets the student discount' : 'Enter the discount amount';
   if (D.payMode === 'bank' && !bankInfo().n) return 'No banked meals to use';
   if (D.payMode === 'part' && !(D.part > 0 && D.part < c.payable)) return 'Enter how much has been paid';
   return '';
@@ -1433,6 +1459,7 @@ function cartRow(l) {
   return row;
 }
 function renderPicker() {
+  renderDiscount();
   var host = $('picker'); host.textContent = '';
   if (!MENU) { host.appendChild(h('p', { class: 'sub', text: 'The menu is not loaded.' })); return; }
   var addItem = function (v) { var it = BYVAL[v]; if (it) bumpItem(it, 1); };
@@ -1565,11 +1592,12 @@ function updateOrder() {
   $('d-label').textContent = (D.date === S.today ? 'Today · ' : '') + dayLong(D.date);
   setVal($('cust'), D.name);
   setVal($('notes'), D.notes);
+  if (D.discType === 'Student') D.disc = studentDisc_();
   setVal($('disc'), D.disc ? fmt(D.disc) : '');
   setVal($('partamt'), D.part ? fmt(D.part) : '');
 
   var xs = [];
-  if (D.notes.trim()) xs.push('Notes'); if (D.disc) xs.push('Discount');
+  if (D.notes.trim()) xs.push('Notes');
   $('extras').hidden = !D.extrasOpen; $('more').setAttribute('aria-expanded', D.extrasOpen ? 'true' : 'false');
   $('more-sum').textContent = xs.length ? xs.join(' · ') : 'None'; $('more-sum').className = 'pill' + (xs.length ? ' info' : '');
   renderRecent(); renderHint();
@@ -1622,6 +1650,7 @@ function wireOrder() {
   bindMoney($('fee'), function (n) { D.fee = n; lastFee = n; try { localStorage.setItem('lo-fee', String(n)); } catch (e) { /* ignore */ } updateOrder(); });
   Array.prototype.forEach.call($('deliv').children, function (b) { b.onclick = function () { D.delivery = b.dataset.v === 'yes'; updateOrder(); if (D.delivery && !D.fee) $('fee').focus(); }; });
   bindMoney($('disc'), function (n) { D.disc = n; updateOrder(); });
+  $('discoff').onclick = function () { D.discType = ''; D.disc = 0; updateOrder(); };
   bindMoney($('partamt'), function (n) { D.part = n; updateOrder(); });
   $('notes').addEventListener('input', function () { D.notes = $('notes').value; });
   Array.prototype.forEach.call($('paymode').children, function (b) {
@@ -1663,7 +1692,7 @@ function saveOrder() {
   if (pr) { toast(pr, 'bad'); return; }
   var c = calc();
   var schedule = Object.keys(D.counts).map(function (d) { return { date: d, count: D.counts[d] }; });
-  var p = { webId: D.webId, items: D.items, date: D.date, name: D.name.trim(), qty: D.qty, food: foodText(true), notes: D.notes, unitPrice: 0, extra: foodText(false), extraPrice: 0, discount: D.disc, paid: c.paid, method: D.method, schedule: schedule, bank: D.payMode === 'bank' };
+  var p = { webId: D.webId, items: D.items, date: D.date, name: D.name.trim(), qty: D.qty, food: foodText(true), notes: [D.discType && D.disc ? D.discType + ' discount' : '', D.notes].filter(Boolean).join(' · '), unitPrice: 0, extra: foodText(false), extraPrice: 0, discount: D.disc, paid: c.paid, method: D.method, schedule: schedule, bank: D.payMode === 'bank' };
   lastMethod = D.method;
   act('saveOrder', p, function (i) {
     var msg = 'Saved ' + i.name + ': ' + plural(i.qty, 'meal');
