@@ -141,7 +141,7 @@ a.btn { display: inline-grid; place-items: center; text-decoration: none; color:
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/tax-export.js?v=20270102a"></script>
+<script src="js/tax-export.js?v=20270102b"></script>
 <script>
 (function () {
 'use strict';
@@ -367,12 +367,12 @@ function loadExcel() {
 }
 function downloadReport(btn) {
   btn.disabled = true; btn.textContent = 'Preparing…';
-  // read the orders again so the file is current
-  Promise.all([fetchAll('orders', 'id'), loadExcel()]).then(function (r) {
-    return window.TaxExport.buildTaxWorkbook(window.ExcelJS, r[0], new Date()).xlsx.writeBuffer();
+  // read the data again so the file is current
+  Promise.all([fetchAll('orders', 'id'), fetchAll('expenses', 'id'), loadExcel()]).then(function (r) {
+    return window.TaxExport.buildTaxWorkbook(window.ExcelJS, r[0], r[1], new Date()).xlsx.writeBuffer();
   }).then(function (buf) {
     var url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    var a = h('a', { href: url, download: 'lovely-oven-sales-' + today() + '.xlsx' }); document.body.appendChild(a); a.click(); a.remove();
+    var a = h('a', { href: url, download: 'lovely-oven-tax-report-' + today() + '.xlsx' }); document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
     toast('Excel file downloaded');
   }).catch(function (e) { toast(e.message, true); }).then(function () { btn.disabled = false; btn.textContent = 'Download Excel'; });
@@ -389,7 +389,7 @@ function taxView() {
     return h('label', null, label + (suffix ? ' (' + suffix + ')' : ''), inp);
   }
   box.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Tax report' }),
-    h('p', { class: 'sub', text: 'Every order in date order, with totals by day, week, month and year. Covers all dates.' }),
+    h('p', { class: 'sub', text: 'Every order and expense in date order, with totals by day, week, month and year. Covers all dates.' }),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', text: 'Download Excel', onclick: function () { downloadReport(this); } }))));
   box.appendChild(h('div', { class: 'panel' }, h('h2', { text: 'Rates' }),
     h('div', { class: 'form' }, setting('VAT rate', 'vat_rate', '%'), setting('Personal income tax rate', 'pit_rate', '%'), setting('Yearly exemption threshold', 'exempt_threshold', 'VND')),

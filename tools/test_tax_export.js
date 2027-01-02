@@ -17,4 +17,13 @@ assert.deepStrictEqual(summarise(orders, 'month').map(r => [iso(r.from), iso(r.t
   [['2026-12-01', '2026-12-31', 0, 135000], ['2027-01-01', '2027-01-31', 240000, 0]]);
 const years = summarise(orders, 'year');
 assert.deepStrictEqual(years.map(r => [r.orders, r.cash, r.transfer]), [[1, 0, 0], [2, 105000, 135000]]);
+const expenses = [
+  { id: 1, expense_date: '2026-12-31', amount: 40000, vat: 3000 },
+  { id: 2, expense_date: '2027-02-10', amount: 25000, vat: 0 },   // a month with no orders still shows
+];
+assert.deepStrictEqual(summarise(orders, 'month', expenses).map(r => [iso(r.from), r.orders, r.paid, r.spent, r.vat, r.net]), [
+  ['2026-12-01', 1, 0, 40000, 3000, -40000],
+  ['2027-01-01', 2, 240000, 0, 0, 240000],
+  ['2027-02-01', 0, 0, 25000, 0, -25000],
+]);
 console.log('tax export totals ok');
